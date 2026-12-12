@@ -30,6 +30,8 @@ The demo records the byte size of the sample README and leaves an editorial task
 | Goal | Command after `python3 "$cli" -p "$project"` |
 |---|---|
 | Index evidence and retrieve part of a file | `index README.md`, then `read README.md 1 3` |
+| Rank passages across selected files | `search notebook README.md`; expand with `--full` |
+| Read captured output or inspect local capabilities | `log-range JOB 0`, `profile` |
 | Inspect a queued recipe and its results | `show inspect` and `status` |
 | Persist or recover a handoff | `checkpoint skills/ai-resource-optimizer/examples/checkpoint.json` and `resume` |
 | Create a verified snapshot | `backup ../notes-snapshot` into a new directory |
@@ -41,6 +43,8 @@ Use a project path, or define local aliases through AROCE_PROJECTS. Keep per-pro
 ## Architecture
 
 The CLI maps a project to a SQLite database containing its queue, dependency graph, checkpoints, evidence index and usage events. The built-in demo writes a content-addressed size report. For explicitly trusted command jobs, the runner stages declared inputs in a new working directory. A local supervisor enforces subprocess timeouts. The runner validates declared outputs, stores their hashes and records status so interrupted jobs can resume. Codex provider-status queries are optional.
+
+The local v0.2.0 candidate adds ranked evidence and conservative log summaries. Configuration, migration, rollback and candidate measurements are in the [candidate report](docs/v0.2.0-candidate.md).
 
 ## Benchmark evidence
 

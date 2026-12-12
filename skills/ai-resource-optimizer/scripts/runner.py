@@ -122,14 +122,26 @@ def save(st, name, status, attempts, key, result):
 
 
 def summarize(log):
-    hits, count = [], 0
-    with log.open("rb") as f:
-        for line in f:
+    # Elide only complete progress counters. Keep unknown lines and diagnostic context.
+    hits, count, preview, used, progress = [], 0, [], 0, 0
+    overflow = False
+    with log.open("rb") as stream:
+        for line in stream:
+            if re.fullmatch(rb"(?:Progress: )?[0-9]{1,3}%\s*", line):
+                progress += 1
+                continue
             if re.search(rb"warn|error|fail|traceback|assert", line, re.I):
                 count += 1
                 if len(hits) < 12:
                     hits.append(line[:320].decode(errors="replace").strip())
-    return {"log": str(log), "diagnostics": hits, "diagnostic_lines": count}
+            if used + len(line) <= 3000 and not overflow:
+                preview.append(line.decode(errors="replace"))
+                used += len(line)
+            else:
+                overflow = True
+    return dict(log=str(log), diagnostics=hits, diagnostic_lines=count, preview="".join(preview),
+                progress_lines=progress, requires_log_review=overflow,
+                expand="log-range JOB OFFSET", raw_bytes=log.stat().st_size)
 
 
 def execute(st, s, deps, row):

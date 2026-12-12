@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from evidence import source
 
 PACKAGE = Path(__file__).resolve().parents[1]
 
@@ -22,7 +23,10 @@ def filehash(path):
 
 
 def fingerprint(path):
-    stat = path.stat()
+    return stat_key(path.stat())
+
+
+def stat_key(stat):
     return packed([stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns])
 
 
@@ -91,16 +95,14 @@ class Store:
     def index(self, names):
         changed = reads = 0
         for name in names or self.anchors:
-            path = inside(self.root, name)
-            if path.is_dir():
-                raise ValueError("index accepts selected files, use discover for directories")
-            stamp = fingerprint(path)
-            row = self.db.execute("SELECT stamp,sha FROM files WHERE path=?", (name,)).fetchone()
-            if row and row["stamp"] == stamp:
-                continue
-            sha = filehash(path)
-            if fingerprint(path) != stamp:
-                raise ValueError(f"source changed while indexing {name}")
+            with source(self.root, name) as (stream, info):
+                stamp = stat_key(info)
+                row = self.db.execute("SELECT stamp,sha FROM files WHERE path=?",(name,)).fetchone()
+                if row and row["stamp"] == stamp:
+                    continue
+                sha = hashlib.file_digest(stream, "sha256").hexdigest()
+                if stat_key(os.fstat(stream.fileno())) != stamp:
+                    raise ValueError(f"source changed while indexing {name}")
             changed += int(not row or row["sha"] != sha)
             reads += 1
             self.db.execute("INSERT OR REPLACE INTO files VALUES(?,?,?)", (name, stamp, sha))
@@ -112,14 +114,15 @@ class Store:
             raise ValueError("invalid range or byte budget")
         self.index([name])
         sha, stamp = self.db.execute("SELECT sha,stamp FROM files WHERE path=?", (name,)).fetchone()
-        path = inside(self.root, name)
         key = packed([sha, start, end, budget])
         seen = self.db.execute("SELECT 1 FROM events WHERE kind='read' AND body=? LIMIT 1", (packed(key),)).fetchone()
         result = {"path": name, "sha256": sha, "start": start, "requested_end": end}
         if seen and not repeat:
             return dict(result, duplicate=True, expand="repeat with --full")
         lines, used = [], 0
-        with path.open("rb") as f:
+        with source(self.root, name) as (f, info):
+            if stat_key(info) != stamp:
+                raise ValueError("source changed before retrieval")
             n = 1
             while n <= end:
                 if n < start:
@@ -138,8 +141,8 @@ class Store:
                 lines.append(line.decode("utf-8"))
                 used += len(line)
                 n += 1
-        if fingerprint(path) != stamp:
-            raise ValueError(f"source changed while retrieving {name}")
+            if stat_key(os.fstat(f.fileno())) != stamp:
+                raise ValueError(f"source changed while retrieving {name}")
         with self.db:
             self.event("read", key)
         return dict(result, text="".join(lines), bytes=used, end=start + len(lines) - 1)

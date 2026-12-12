@@ -8,7 +8,7 @@ import time
 
 
 def request(method):
-    if method not in ("skills/list", "account/rateLimits/read"):
+    if method not in ("skills/list", "account/rateLimits/read", "account/usage/read"):
         raise ValueError("unsupported inspection")
     proc = subprocess.Popen(["codex","app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, text=True, start_new_session=True)
@@ -49,6 +49,9 @@ def request(method):
         if method == "skills/list":
             return [{"enabled":s.get("enabled"),"path":s.get("path"),"scope":s.get("scope")}
                     for group in result["data"] for s in group["skills"] if s["name"]=="ai-resource-optimizer"]
+        if method == "account/usage/read":
+            summary = result["summary"]
+            return {key:summary.get(key) for key in ("lifetimeTokens","peakDailyTokens")}
         limit = result.get("rateLimits") or {}
         return {k:limit.get(k) for k in ("limitId","primary","secondary","rateLimitReachedType")}
     finally:

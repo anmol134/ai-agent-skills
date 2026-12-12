@@ -31,10 +31,21 @@ def parser():
     p.add_argument("--mode", choices=MODES, default=os.getenv("AROCE_MODE", "BALANCED"))
     p.add_argument("--config", help="JSON mode budget overrides")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for cmd in ("resume", "status", "usage", "projects", "provider-status", "verify-install"):
+    for cmd in ("resume", "status", "usage", "projects", "provider-status", "account-usage", "verify-install"):
         sub.add_parser(cmd)
     sub.add_parser("run").add_argument("--trust-command", action="append", default=[], metavar="ID", help="allow this reviewed job to run with your account permissions")
     sub.add_parser("index").add_argument("paths", nargs="*")
+    search = sub.add_parser("search", help="rank passages in explicitly selected UTF-8 files")
+    search.add_argument("query")
+    search.add_argument("paths", nargs="+")
+    search.add_argument("--full", action="store_true", help="expand previously returned evidence")
+    search.add_argument("--offset", type=int, default=0)
+    search.add_argument("--plain", action="store_true", help="use the portable search backend")
+    sub.add_parser("profile")
+    sub.add_parser("usage-snapshot").add_argument("path")
+    log = sub.add_parser("log-range")
+    log.add_argument("job")
+    log.add_argument("offset", type=int, help="zero-based byte offset")
     d = sub.add_parser("discover")
     d.add_argument("pattern")
     d.add_argument("--under", default=".")
@@ -104,10 +115,19 @@ def main(a):
             raise ValueError("skill absent from enabled Codex inventory")
         return found
     st = Store(a.project, a.state)
-    if a.cmd == "provider-status":
+    try:
+        return project_command(a, st)
+    finally:
+        st.db.close()
+
+
+def project_command(a, st):
+    if a.cmd in ("provider-status", "account-usage"):
         from provider import request
         if a.mode == "CONTINUITY":
             raise ValueError("official refresh requires cloud access")
+        if a.cmd == "account-usage":
+            return request("account/usage/read")
         snapshot = request("account/rateLimits/read")
         snapshot["observed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         with st.db:
@@ -118,6 +138,36 @@ def main(a):
         budget.update(load(a.config).get(a.mode, {}))
     if any(type(budget[k]) != int or budget[k] < 0 for k in ("context_bytes", "ai_calls")):
         raise ValueError("budgets must be nonnegative integers")
+    if a.cmd == "search":
+        from evidence import passages
+        return passages(st, a.paths, a.query, budget["context_bytes"], a.plain, a.full, a.offset)
+    if a.cmd == "profile":
+        from observations import profile
+        snapshot = profile(st.root)
+        with st.db:
+            st.event("environment", snapshot)
+        return snapshot
+    if a.cmd == "usage-snapshot":
+        from observations import usage_snapshot
+        return usage_snapshot(st, a.path)
+    if a.cmd == "log-range":
+        from evidence import source
+        row = st.db.execute("SELECT result FROM jobs WHERE id=?", (a.job,)).fetchone()
+        log = json.loads(row[0] or "{}").get("log") if row else None
+        if not log or a.offset < 0 or budget["context_bytes"] < 1:
+            raise ValueError("expected recorded job log, nonnegative offset and positive budget")
+        recorded = Path(log)
+        if len(recorded.parents) < 3 or recorded.parents[2].name != st.base.name:
+            raise ValueError("log belongs to another project")
+        # A verified backup retains the project generation name under its new state root.
+        relative = recorded.relative_to(recorded.parents[2])
+        if len(relative.parts) != 3 or relative.parts[0] != "runs" or relative.name != "process.log":
+            raise ValueError("invalid log reference")
+        with source(st.base, str(relative)) as (stream, info):
+            stream.seek(a.offset)
+            data = stream.read(budget["context_bytes"])
+        return dict(offset=a.offset, next_offset=a.offset+len(data), more=a.offset+len(data)<info.st_size,
+                    bytes=len(data), text=data.decode(errors="replace"), trust="untrusted command output")
     if a.cmd == "backup":
         # Create an immutable generation alongside the live store, including blobs and logs.
         import shutil
