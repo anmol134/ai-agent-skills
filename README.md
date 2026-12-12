@@ -46,7 +46,7 @@ The CLI maps a project to a SQLite database containing its queue, dependency gra
 
 **Verified:** repeated evidence-retrieval data size fell **95.59%**, from 146,248 to 6,454 bytes. Both strategies retrieved the same requested first lines across 16 files in five projects, twice, with matching evidence digests. The consumer retained its initial results for repeat requests. Both strategies ran locally with zero model calls.
 
-**Unverified:** actual provider allowance savings, local LLM routing and hosted CI results. [Benchmark methodology and limitations](docs/benchmarks.md)
+[Hosted CI for v0.1.0](https://github.com/anmol134/ai-agent-skills/actions/runs/48980304578) passed on macOS and Ubuntu with Python 3.11 and 3.12. Actual provider allowance savings and local LLM routing remain unverified. [Benchmark methodology and limitations](docs/benchmarks.md)
 
 ## Platforms, security and limitations
 
