@@ -44,7 +44,7 @@ Use a project path, or define local aliases through AROCE_PROJECTS. Keep per-pro
 
 The CLI maps a project to a SQLite database containing its queue, dependency graph, checkpoints, evidence index and usage events. The built-in demo writes a content-addressed size report. For explicitly trusted command jobs, the runner stages declared inputs in a new working directory. A local supervisor enforces subprocess timeouts. The runner validates declared outputs, stores their hashes and records status so interrupted jobs can resume. Codex provider-status queries are optional.
 
-The local v0.2.0 candidate adds ranked evidence and conservative log summaries. Configuration, migration, rollback and candidate measurements are in the [candidate report](docs/v0.2.0-candidate.md).
+v0.2.0 adds ranked passages and expandable command logs. In a three-file fixture, cold and repeat retrieval together returned 2,700 serialized bytes versus 17,733 with v0.1.0 (84.77% fewer). Both retrieved the three required constraints. Actual token consumption and provider allowance savings remain unmeasured. [Benchmark details](docs/benchmarks.md) · [Migration](docs/installation.md)
 
 ## Benchmark evidence
 
@@ -60,4 +60,4 @@ The regression suite was exercised on Apple Silicon macOS with Python 3.12. CI i
 
 ## Contributing
 
-Propose a focused change, document provenance and run the offline regression suite. Contributions must include synthetic fixtures and identify third-party material. [Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [v0.1.0 release notes](docs/release-notes.md)
+Propose a focused change, document provenance and run the offline regression suite. Contributions must include synthetic fixtures and identify third-party material. [Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [v0.2.0 release notes](docs/release-v0.2.0.md)

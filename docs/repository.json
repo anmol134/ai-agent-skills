@@ -4,5 +4,5 @@
   "description": "Reusable AI agent skills for bounded context retrieval, validated local jobs and recoverable project checkpoints.",
   "topics": ["ai-agents", "agent-skills", "codex", "python", "local-first", "task-runner", "checkpointing"],
   "license": "MIT",
-  "version": "v0.2.0-rc.1"
+  "version": "v0.2.0"
 }

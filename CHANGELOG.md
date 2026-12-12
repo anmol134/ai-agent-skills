@@ -1,9 +1,10 @@
 # Changelog
 
-## v0.2.0 (local release candidate)
+## v0.2.0
 
 - Added opt-in ranked search over named project files, source-verified passages and expandable receipts.
 - Added bounded log inspection, read-only environment profiling and official usage projections.
+- Measured 84.77% fewer serialized retrieval bytes across a cold and repeat request. Successful and failed command summaries retained all seven required diagnostic items in the fixture. [Benchmark results](docs/benchmarks.md)
 - Strengthened file reads against linked inputs and added a paired, offline benchmark.
 
 ## v0.1.0

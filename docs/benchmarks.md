@@ -7,3 +7,18 @@ The baseline returned 146,248 bytes. AROCE returned 6,454 bytes including serial
 Both benchmark arms used local execution and zero model calls. Actual Codex subscription usage, rate-limit savings and local LLM routing remain unverified. A fresh consumer that has lost previous evidence must request it again.
 
 For an independent comparison, use your own files and a fresh state directory, run both retrieval strategies on identical requested ranges, serialize and count returned bytes, and compare the resulting evidence hashes. Record cold and repeat time, peak RSS, and source opens separately. Report the chosen data, ranges and retained context alongside any percentage.
+
+## v0.2.0 paired results
+
+The offline harness compared the same three documents, source identifiers and required constraints with v0.1.0. It counted serialized CLI output, including metadata. The warm consumer retained the first response.
+
+| Request | v0.1.0 bytes | v0.2.0 bytes | Reduction |
+|---|---:|---:|---:|
+| Cold lookup | 16,535 | 1,862 | 88.74% |
+| Repeat lookup | 1,198 | 838 | 30.05% |
+| Both requests | 17,733 | 2,700 | 84.77% |
+| Known line, expanded | 214 | 214 | 0% |
+
+All three constraints were recovered. For exact matching, ripgrep returned 123 bytes with line numbers. Across successful and failed build fixtures, v0.2.0 summaries included seven of seven required items, versus four of seven in v0.1.0 summaries. Both versions retained the original logs. Summaries grew versus v0.1.0 and used about 90% fewer bytes than the original progress-heavy logs. The 48-manifest fixture returned 496 bytes cold and 472 bytes warm.
+
+Token consumption, development-session overhead in tokens, provider allowance savings and end-to-end objectives per 1,000 tokens remain unmeasured. The proposed 80% repeat target depends on the comparator. Against the v0.1.0 warm response the improvement was 30.05%. [Fixtures, timings, comparator limitations and reproduction](v0.2.0-candidate.md)
