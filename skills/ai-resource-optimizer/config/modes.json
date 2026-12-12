@@ -1,0 +1,6 @@
+{
+  "ECO": {"context_bytes": 3000, "ai_calls": 2},
+  "BALANCED": {"context_bytes": 8000, "ai_calls": 8},
+  "QUALITY": {"context_bytes": 16000, "ai_calls": 16},
+  "CONTINUITY": {"context_bytes": 3000, "ai_calls": 0}
+}

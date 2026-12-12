@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "objective": {
+      "type": "string"
+    },
+    "milestone": {
+      "type": "string"
+    },
+    "completed_tasks": {
+      "type": "array"
+    },
+    "decisions": {
+      "type": "array"
+    },
+    "authoritative_files": {
+      "type": "array"
+    },
+    "artifact_hashes": {
+      "type": "object"
+    },
+    "remaining_tasks": {
+      "type": "array"
+    },
+    "blockers": {
+      "type": "array"
+    },
+    "failed_approaches": {
+      "type": "array"
+    },
+    "test_results": {
+      "type": "array"
+    },
+    "resume": {
+      "type": "string"
+    },
+    "requirements": {
+      "type": "array"
+    },
+    "constraints": {
+      "type": "array"
+    },
+    "evidence": {
+      "type": "array"
+    }
+  }
+}

@@ -1,0 +1,240 @@
+"""Run trusted, bounded local recipes in new scratch directories."""
+import fcntl
+import graphlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from store import PACKAGE, digest, filehash, inside, packed
+
+
+def graph(specs):
+    g = graphlib.TopologicalSorter()
+    for name, s in specs.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", name):
+            raise ValueError("invalid job id")
+        if set(s.get("deps", [])) - specs.keys():
+            raise ValueError(f"unknown dependency in {name}")
+        g.add(name, *s.get("deps", []))
+    return list(g.static_order())
+
+
+def submit(st, batch):
+    if not isinstance(batch, list) or not batch:
+        raise ValueError("expected a nonempty job list")
+    with st.db:
+        st.db.execute("BEGIN IMMEDIATE")
+        for s in batch:
+            name = s["id"]
+            if s.get("kind", "local") not in ("local", "ai", "human"):
+                raise ValueError("unknown kind")
+            if s.get("kind", "local") == "local":
+                if not isinstance(s["argv"], list) or not s["argv"] or not all(isinstance(a, str) for a in s["argv"]):
+                    raise ValueError("expected argv array")
+                if not (1 <= s.get("timeout", 60) <= 86400 and 0 <= s.get("retries", 0) <= 4):
+                    raise ValueError("timeout or retries out of bounds")
+                if not isinstance(s["inputs"], list) or not isinstance(s["outputs"], dict) or not s["outputs"]:
+                    raise ValueError("declare inputs and output validators")
+                for p in [*s["inputs"], *s["outputs"]]:
+                    if not isinstance(p, str) or str(Path(p)) != p or p == ".":
+                        raise ValueError("use normalized relative file paths")
+                    if Path(p).parts[:1] == ("deps",):
+                        raise ValueError("deps/ is reserved")
+                    inside(st.root, p)
+                if set(s["inputs"]) & s["outputs"].keys():
+                    raise ValueError("input and output paths overlap")
+                for rule in s["outputs"].values():
+                    if rule not in ("json", "nonempty") and not re.fullmatch(r"sha256:[a-f0-9]{64}", rule):
+                        raise ValueError("unknown validator")
+                if "max_age_seconds" in s and (type(s["max_age_seconds"]) != int or s["max_age_seconds"] < 0):
+                    raise ValueError("expected nonnegative cache age")
+                if not s.get("tool_version"):
+                    raise ValueError("declare tool_version and all relevant runtime dependencies")
+            old = st.db.execute("SELECT spec FROM jobs WHERE id=?", (name,)).fetchone()
+            if old and old[0] != packed(s):
+                raise ValueError(f"immutable job id {name}, use a new id for a changed recipe")
+            st.db.execute("INSERT OR IGNORE INTO jobs(id,spec,status) VALUES(?,?,'queued')", (name, packed(s)))
+        graph({r[0]: json.loads(r[1]) for r in st.db.execute("SELECT id,spec FROM jobs")})
+    return {"submitted": len(batch)}
+
+
+def validate(path, rule):
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError(f"missing or empty output {path.name}")
+    if rule == "json":
+        json.loads(path.read_bytes())
+    sha = filehash(path)
+    if rule.startswith("sha256:") and rule[7:] != sha:
+        raise ValueError(f"hash mismatch for {path.name}")
+    return sha
+
+
+def blob(st, sha):
+    if not re.fullmatch("[a-f0-9]{64}", sha):
+        raise ValueError("invalid blob digest")
+    return st.base / "blobs" / sha
+
+
+def install_blob(st, path, sha):
+    dest = blob(st, sha)
+    dest.parent.mkdir(exist_ok=True)
+    if dest.exists() and filehash(dest) == sha:
+        return
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
+        with path.open("rb") as source:
+            shutil.copyfileobj(source, f)
+        f.flush()
+        os.fsync(f.fileno())
+    if filehash(Path(f.name)) != sha:
+        Path(f.name).unlink()
+        raise ValueError("output changed during capture")
+    os.replace(f.name, dest)
+
+
+def valid_cache(st, row, rules):
+    if not row:
+        return None
+    try:
+        entry = json.loads(row[0])
+        if set(entry["outputs"]) == rules.keys() and all(
+            validate(blob(st, sha), rules[p]) == sha for p, sha in entry["outputs"].items()
+        ):
+            return entry
+    except (KeyError, OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def save(st, name, status, attempts, key, result):
+    with st.db:
+        st.db.execute("UPDATE jobs SET status=?, attempts=?, key=?, result=? WHERE id=?",
+                      (status, attempts, key, packed(result), name))
+
+
+def summarize(log):
+    hits, count = [], 0
+    with log.open("rb") as f:
+        for line in f:
+            if re.search(rb"warn|error|fail|traceback|assert", line, re.I):
+                count += 1
+                if len(hits) < 12:
+                    hits.append(line[:320].decode(errors="replace").strip())
+    return {"log": str(log), "diagnostics": hits, "diagnostic_lines": count}
+
+
+def execute(st, s, deps, row):
+    name = s["id"]
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG") if k in os.environ}
+    exe = shutil.which(s["argv"][0], path=env.get("PATH"))
+    if not exe:
+        raise ValueError(f"tool unavailable: {s['argv'][0]}")
+    inputs = {p: filehash(inside(st.root, p)) for p in s["inputs"]}
+    recipe = {k: v for k, v in s.items() if k not in ("id", "timeout", "retries")}
+    head = subprocess.run(["git", "-C", str(st.root), "rev-parse", "HEAD"], capture_output=True, timeout=5)
+    key = digest(packed([2, recipe, inputs, head.stdout.decode().strip(), env,
+                         exe, filehash(Path(exe)), deps]).encode())
+    cached = valid_cache(st, st.db.execute("SELECT body FROM cache WHERE key=?", (key,)).fetchone(), s["outputs"])
+    attempts = row["attempts"] if row["key"] == key else 0
+    freshness = s.get("max_age_seconds")
+    expired = bool(cached and freshness is not None and time.time() - cached.get("validated_at", 0) >= freshness)
+    if cached and not expired:
+        save(st, name, "cached", attempts, key, cached)
+        return cached["outputs"]
+    # Allow revalidation to rebuild a damaged cache from the original recipe.
+    if row["status"] in ("cached", "done"):
+        attempts = 0
+    limit = 1 + s.get("retries", 0)
+    if attempts >= limit:
+        result = json.loads(row["result"] or "{}")
+        result["action"] = "inspect failure, then retry explicitly or submit a corrected recipe"
+        save(st, name, "failed", attempts, key, result)
+        return None
+    runs = st.base / "runs"
+    runs.mkdir(exist_ok=True)
+    while attempts < limit:
+        attempts += 1
+        run = Path(tempfile.mkdtemp(dir=runs, prefix=name + "-"))
+        stage = run / "work"
+        stage.mkdir()
+        log = run / "process.log"
+        save(st, name, "running", attempts, key, {"log": str(log)})
+        code = None
+        start = time.monotonic()
+        try:
+            for p, sha in inputs.items():
+                dest = inside(stage, p)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(inside(st.root, p), dest)
+                if filehash(dest) != sha:
+                    raise ValueError("input changed during staging")
+            for dep, artifacts in deps.items():
+                for p, sha in artifacts.items():
+                    dest = inside(stage, f"deps/{dep}/{p}")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(blob(st, sha), dest)
+            with log.open("wb") as f:
+                code = subprocess.call([sys.executable, str(PACKAGE / "scripts/supervise.py"),
+                                        str(s.get("timeout", 60)), exe, *s["argv"][1:]],
+                                       cwd=stage, stdout=f, stderr=subprocess.STDOUT, env=env)
+            if code:
+                raise ValueError(f"exit {code}")
+            outputs = {p: validate(inside(stage, p), rule) for p, rule in s["outputs"].items()}
+            if any(filehash(inside(st.root, p)) != sha for p, sha in inputs.items()):
+                raise ValueError("project inputs changed during execution")
+            for p, sha in outputs.items():
+                install_blob(st, inside(stage, p), sha)
+            result = dict(summarize(log), outputs=outputs, exit_status=code, seconds=time.monotonic()-start, validated_at=time.time())
+            with st.db:
+                st.db.execute("INSERT OR REPLACE INTO cache VALUES(?,?)", (key, packed(result)))
+                st.event("local_success", {"id": name})
+            save(st, name, "done", attempts, key, result)
+            shutil.rmtree(stage, ignore_errors=True)
+            return outputs
+        except (ValueError, OSError) as exc:
+            result = summarize(log) if log.exists() else {}
+            save(st, name, "failed", attempts, key, dict(result, error=str(exc), exit_status=code,
+                 action="inspect full log and declared inputs"))
+    return None
+
+
+def run(st):
+    with (st.base / "worker.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        rows = {r["id"]: r for r in st.db.execute("SELECT * FROM jobs")}
+        specs = {k: json.loads(r["spec"]) for k, r in rows.items()}
+        finished = {}
+        for name in graph(specs):
+            s = specs[name]
+            row = rows[name]
+            deps = {d: finished[d] for d in s.get("deps", []) if d in finished}
+            if len(deps) != len(s.get("deps", [])):
+                save(st, name, "blocked", row["attempts"], row["key"], {"action": "resolve prerequisite"})
+                continue
+            if s.get("kind", "local") != "local":
+                external = json.loads(row["result"] or "{}")
+                if row["status"] == "accepted" and external.get("deps") == deps:
+                    path = inside(st.root, external["path"])
+                    if path.is_file() and filehash(path) == external["sha256"]:
+                        install_blob(st, path, external["sha256"])
+                        finished[name] = {external["path"]: external["sha256"]}
+                        continue
+                save(st, name, "deferred", 0, None, {"action": s.get("instruction", "resume with authorized assistance")})
+                continue
+            try:
+                outputs = execute(st, s, deps, row)
+                if outputs is not None:
+                    finished[name] = outputs
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                save(st, name, "failed", row["attempts"], row["key"], {"error": str(exc), "action": "repair input or tool"})
+    return statuses(st)
+
+
+def statuses(st):
+    return [dict(r) | {"result": json.loads(r["result"] or "{}")} for r in
+            st.db.execute("SELECT id,status,attempts,result FROM jobs ORDER BY rowid")]
