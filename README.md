@@ -1,22 +1,59 @@
 # AI Agent Skills
 
-A collection of reusable agent skills with executable tools, isolated examples and regression tests. The first candidate, **AI Resource Optimizer & Continuity Engine (AROCE)**, lets an agent hand deterministic work to a local queue and resume from saved state.
+Repeatedly reading whole project files and rerunning finished jobs consumes context and local compute. The first skill, **ai-resource-optimizer** (AROCE), gives an agent a local queue, validated artifacts and a durable handoff so it can resume work from evidence it already collected.
 
-## Try the local runner
+## Installation
 
-From the checkout, with Python 3.11+ and Git available:
+Use Python 3.11+ on macOS or Linux. From this repository, run:
+
+```sh
+python3 scripts/install.py
+```
+
+Installation registers this checkout as a user skill. Keep the checkout in place. For a disposable catalog, pass `--skills-dir ./trial-skills` to both installation and removal. Uninstall with `python3 scripts/uninstall.py`. The local CLI also runs directly from the checkout. [Installation details](docs/installation.md)
+
+## Quick start
 
 ```sh
 export AROCE_MODE=ECO
-skill=skills/ai-resource-optimizer
-python3 "$skill/scripts/aroce.py" -p examples/notes submit "$skill/examples/jobs.json"
-python3 "$skill/scripts/aroce.py" -p examples/notes run
+cli=skills/ai-resource-optimizer/scripts/aroce.py
+project=examples/notes
+python3 "$cli" -p "$project" submit skills/ai-resource-optimizer/examples/jobs.json
+python3 "$cli" -p "$project" run
+python3 "$cli" -p "$project" resume
 ```
 
-The first job measures a sample README. The second waits for editorial review. Running the queue again validates the cached artifact. Inspect the full log and artifact directory through status and resume.
+The demo records the byte size of the sample README and leaves an editorial task for review. Run it again to see a validated cache hit. The built-in operation takes no command or path argument. It examines metadata for a regular, singly linked README in the selected project.
 
-macOS on Apple Silicon was tested locally. Linux is a CI target pending hosted verification. Native Windows is unsupported because the runner uses POSIX process groups and file locks. Codex is optional for local jobs and required for provider-status and skill-discovery queries.
+## Features and commands
 
-**Release status:** v0.1.0-rc.1 is a local candidate. The owner is reviewing the proposed license. Local LLM routing and actual provider allowance savings remain unverified.
+| Goal | Command after `python3 "$cli" -p "$project"` |
+|---|---|
+| Index evidence and retrieve part of a file | `index README.md`, then `read README.md 1 3` |
+| Inspect a queued recipe and its results | `show inspect` and `status` |
+| Persist or recover a handoff | `checkpoint skills/ai-resource-optimizer/examples/checkpoint.json` and `resume` |
+| Create a verified snapshot | `backup ../notes-snapshot` into a new directory |
+| Inspect local workload budgets | `usage` |
+| Continue independent jobs while AI work waits | `--mode CONTINUITY run` |
 
-[Install or uninstall](docs/installation.md) · [Usage](docs/usage.md) · [Benchmarks](docs/benchmarks.md) · [Release notes](docs/release-notes.md) · [Release workflow](docs/releasing.md)
+Use a project path, or define local aliases through AROCE_PROJECTS. Keep per-project state outside the checkout with AROCE_STATE. [Worked examples](docs/usage.md)
+
+## Architecture
+
+The CLI maps a project to a SQLite database containing its queue, dependency graph, checkpoints, evidence index and usage events. The built-in demo writes a content-addressed size report. For explicitly trusted command jobs, the runner stages declared inputs in a new working directory. A local supervisor enforces subprocess timeouts. The runner validates declared outputs, stores their hashes and records status so interrupted jobs can resume. Codex provider-status queries are optional.
+
+## Benchmark evidence
+
+**Verified:** repeated evidence-retrieval data size fell **95.59%**, from 146,248 to 6,454 bytes. Both strategies retrieved the same requested first lines across 16 files in five projects, twice, with matching evidence digests. The consumer retained its initial results for repeat requests. Both strategies ran locally with zero model calls.
+
+**Unverified:** actual provider allowance savings, local LLM routing and hosted CI results. [Benchmark methodology and limitations](docs/benchmarks.md)
+
+## Platforms, security and limitations
+
+The regression suite was exercised on Apple Silicon macOS with Python 3.12. CI is configured for macOS and Ubuntu with Python 3.11 and 3.12. Native Windows lacks the POSIX facilities used by the runner. Git is required for custom command jobs. Codex CLI authentication is required for live provider status.
+
+**User-supplied commands run with your account's filesystem and network permissions.** Review the exact stored recipe with `show JOB`, including its program, scripts and dependencies. Only authorize reviewed jobs with `run --trust-command JOB`. Use a disposable isolated environment for unfamiliar code. Keep state, backups and logs private. The trust flag applies to the current run. Local budgets depend on caller participation. [Security policy](SECURITY.md)
+
+## Contributing
+
+Propose a focused change, document provenance and run the offline regression suite. Contributions must include synthetic fixtures and identify third-party material. [Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [v0.1.0 release notes](docs/release-notes.md)

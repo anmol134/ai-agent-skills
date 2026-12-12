@@ -1,20 +1,7 @@
 [
   {
     "id": "inspect",
-    "argv": [
-      "python3",
-      "-c",
-      "import json, pathlib; p=pathlib.Path('README.md'); pathlib.Path('size.json').write_text(json.dumps({'bytes':p.stat().st_size}))"
-    ],
-    "inputs": [
-      "README.md"
-    ],
-    "outputs": {
-      "size.json": "json"
-    },
-    "tool_version": "python3-stdlib-size-v1",
-    "timeout": 10,
-    "retries": 1
+    "operation": "readme-size"
   },
   {
     "id": "editorial",

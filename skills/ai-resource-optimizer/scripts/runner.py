@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -34,7 +35,10 @@ def submit(st, batch):
             name = s["id"]
             if s.get("kind", "local") not in ("local", "ai", "human"):
                 raise ValueError("unknown kind")
-            if s.get("kind", "local") == "local":
+            if "operation" in s:
+                if s.get("operation") != "readme-size" or set(s) != {"id", "operation"}:
+                    raise ValueError("readme-size accepts only id and operation")
+            elif s.get("kind", "local") == "local":
                 if not isinstance(s["argv"], list) or not s["argv"] or not all(isinstance(a, str) for a in s["argv"]):
                     raise ValueError("expected argv array")
                 if not (1 <= s.get("timeout", 60) <= 86400 and 0 <= s.get("retries", 0) <= 4):
@@ -203,7 +207,35 @@ def execute(st, s, deps, row):
     return None
 
 
-def run(st):
+def readme_size(st, name):
+    # Query a single directory entry without opening it or following a link.
+    info = (st.root / "README.md").lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("README.md must be a regular, singly linked file")
+    data = packed({"bytes": info.st_size}).encode()
+    sha = digest(data)
+    dest = blob(st, sha)
+    dest.parent.mkdir(exist_ok=True)
+    try:
+        blob_info = dest.lstat()
+    except FileNotFoundError:
+        cached = False
+    else:
+        if not stat.S_ISREG(blob_info.st_mode) or blob_info.st_nlink != 1:
+            raise ValueError("unexpected cache entry in private state")
+        cached = filehash(dest) == sha
+    if not cached:
+        with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(stream.name, dest)
+    outputs = {"size.json": sha}
+    save(st, name, "cached" if cached else "done", 0, sha, {"outputs": outputs})
+    return outputs
+
+
+def run(st, trusted=()):
     with (st.base / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         rows = {r["id"]: r for r in st.db.execute("SELECT * FROM jobs")}
@@ -216,6 +248,9 @@ def run(st):
             if len(deps) != len(s.get("deps", [])):
                 save(st, name, "blocked", row["attempts"], row["key"], {"action": "resolve prerequisite"})
                 continue
+            if s.get("kind", "local") == "local" and "operation" not in s and name not in trusted:
+                save(st, name, "blocked", row["attempts"], row["key"], {"action":"inspect argv, then explicitly authorize this job with --trust-command ID"})
+                continue
             if s.get("kind", "local") != "local":
                 external = json.loads(row["result"] or "{}")
                 if row["status"] == "accepted" and external.get("deps") == deps:
@@ -227,7 +262,7 @@ def run(st):
                 save(st, name, "deferred", 0, None, {"action": s.get("instruction", "resume with authorized assistance")})
                 continue
             try:
-                outputs = execute(st, s, deps, row)
+                outputs = readme_size(st, name) if s.get("operation") == "readme-size" else execute(st, s, deps, row)
                 if outputs is not None:
                     finished[name] = outputs
             except (ValueError, OSError, subprocess.SubprocessError) as exc:

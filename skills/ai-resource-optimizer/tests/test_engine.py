@@ -22,9 +22,12 @@ class Engine(unittest.TestCase):
         self.root.mkdir()
         (self.root / "README.md").write_text("alpha\nbeta\n")
         self.common = [sys.executable, str(CLI), "--state", str(self.base / "state"), "-p", str(self.root)]
-        self.spec = json.loads((PKG / "examples/jobs.json").read_text())[0]
+        self.spec = {'id': 'inspect', 'argv': ['python3', '-c', "import json, pathlib; p=pathlib.Path('README.md'); pathlib.Path('size.json').write_text(json.dumps({'bytes':p.stat().st_size}))"], 'inputs': ['README.md'], 'outputs': {'size.json': 'json'}, 'tool_version': 'python3-stdlib-size-v1', 'timeout': 10, 'retries': 1}
+        self.trusted = []
 
     def call(self, *args, rc=0):
+        if "run" in args:
+            args = [*args, *self.trusted]
         p = subprocess.run([*self.common, *map(str,args)], capture_output=True, text=True)
         self.assertEqual(p.returncode, rc, p.stderr + p.stdout)
         return json.loads(p.stdout or p.stderr)
@@ -35,6 +38,7 @@ class Engine(unittest.TestCase):
         return path
 
     def submit(self, *spec):
+        self.trusted.extend(v for s in spec if "argv" in s for v in ("--trust-command", s["id"]))
         return self.call("submit", self.data(spec))
 
     def test_cache_and_dependents(self):
@@ -67,7 +71,7 @@ class Engine(unittest.TestCase):
     def test_interrupted_worker(self):
         s = dict(self.spec, argv=["python3","-c","import time; time.sleep(0.7); open('size.json','w').write('1')"])
         self.submit(s)
-        worker = subprocess.Popen([*self.common,"run"],stdout=subprocess.DEVNULL)
+        worker = subprocess.Popen([*self.common,"run",*self.trusted],stdout=subprocess.DEVNULL)
         try:
             for _ in range(60):
                 if self.call("status")[0]["status"] == "running":
@@ -135,6 +139,24 @@ class Engine(unittest.TestCase):
         with st.db:
             st.event("official_limits",{"primary":{"usedPercent":100,"resetsAt":time.time()+600}})
         self.assertEqual(self.call("route","draft a brief")["route"],"defer")
+
+    def test_default_demo_boundaries(self):
+        safe = {"id":"safe","operation":"readme-size"}
+        self.call("submit", self.data([safe, self.spec]))
+        jobs = self.call("run")
+        self.assertEqual([j["status"] for j in jobs], ["done", "blocked"])
+        self.assertEqual(self.call("run")[0]["status"], "cached")
+        self.call("submit", self.data([dict(safe, id="other", inputs=["other.txt"])]), rc=2)
+        unrelated = self.base / "unrelated.txt"
+        unrelated.write_text("fixture")
+        readme = self.root / "README.md"
+        readme.unlink()
+        readme.symlink_to(unrelated)
+        self.assertEqual(self.call("run",rc=1)[0]["status"],"failed")
+        readme.unlink()
+        os.link(unrelated, readme)
+        self.assertEqual(self.call("run",rc=1)[0]["status"],"failed")
+        self.assertEqual(unrelated.read_text(),"fixture")
 
     def test_install_rollback(self):
         import shutil

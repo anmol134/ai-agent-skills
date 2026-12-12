@@ -31,8 +31,9 @@ def parser():
     p.add_argument("--mode", choices=MODES, default=os.getenv("AROCE_MODE", "BALANCED"))
     p.add_argument("--config", help="JSON mode budget overrides")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for cmd in ("resume", "status", "run", "usage", "projects", "provider-status", "verify-install"):
+    for cmd in ("resume", "status", "usage", "projects", "provider-status", "verify-install"):
         sub.add_parser(cmd)
+    sub.add_parser("run").add_argument("--trust-command", action="append", default=[], metavar="ID", help="allow this reviewed job to run with your account permissions")
     sub.add_parser("index").add_argument("paths", nargs="*")
     d = sub.add_parser("discover")
     d.add_argument("pattern")
@@ -46,6 +47,7 @@ def parser():
     for cmd in ("checkpoint", "submit", "meter"):
         sub.add_parser(cmd).add_argument("file")
     sub.add_parser("backup").add_argument("destination")
+    sub.add_parser("show").add_argument("job")
     sub.add_parser("retry").add_argument("job")
     approval = sub.add_parser("accept")
     approval.add_argument("job")
@@ -156,6 +158,11 @@ def main(a):
         return st.context(a.path, a.start, a.end, budget["context_bytes"], a.full)
     if a.cmd == "checkpoint":
         return st.checkpoint(load(a.file))
+    if a.cmd == "show":
+        row = st.db.execute("SELECT spec FROM jobs WHERE id=?", (a.job,)).fetchone()
+        if not row:
+            raise ValueError("unknown job")
+        return json.loads(row[0])
     if a.cmd == "submit":
         return submit(st, load(a.file))
     if a.cmd in ("accept", "retry"):
@@ -186,7 +193,7 @@ def main(a):
                 save(st, a.job, "accepted", 0, None, {"path": a.evidence, "sha256": sha, "deps": deps})
         return {"job": a.job, "action": a.cmd}
     if a.cmd == "run":
-        return run(st)
+        return run(st, a.trust_command)
     if a.cmd in ("resume", "status"):
         jobs = statuses(st)
         if a.cmd == "status":
