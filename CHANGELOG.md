@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1-rc.1
+
+- Added a shared registration command with a Windows junction path and an optional PowerShell launcher.
+- Added Windows handle checks, worker locking, process-tree supervision and UTF-8 CLI output.
+- Extended local profiling with OS release, package manager presence and a WSL kernel indicator.
+- Added six hosted platform/interpreter combinations and tests for installation, path identity, locks, recovery and subprocess behavior.
+
 ## v0.2.0
 
 - Added opt-in ranked search over named project files, source-verified passages and expandable receipts.

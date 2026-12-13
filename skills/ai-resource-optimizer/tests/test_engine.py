@@ -20,15 +20,15 @@ class Engine(unittest.TestCase):
         self.base = Path(tmp.name)
         self.root = self.base / "project"
         self.root.mkdir()
-        (self.root / "README.md").write_text("alpha\nbeta\n")
+        (self.root / "README.md").write_bytes(b"alpha\nbeta\n")
         self.common = [sys.executable, str(CLI), "--state", str(self.base / "state"), "-p", str(self.root)]
-        self.spec = {'id': 'inspect', 'argv': ['python3', '-c', "import json, pathlib; p=pathlib.Path('README.md'); pathlib.Path('size.json').write_text(json.dumps({'bytes':p.stat().st_size}))"], 'inputs': ['README.md'], 'outputs': {'size.json': 'json'}, 'tool_version': 'python3-stdlib-size-v1', 'timeout': 10, 'retries': 1}
+        self.spec = {'id': 'inspect', 'argv': [sys.executable, '-c', "import json, pathlib; p=pathlib.Path('README.md'); pathlib.Path('size.json').write_text(json.dumps({'bytes':p.stat().st_size}))"], 'inputs': ['README.md'], 'outputs': {'size.json': 'json'}, 'tool_version': 'python3-stdlib-size-v1', 'timeout': 10, 'retries': 1}
         self.trusted = []
 
     def call(self, *args, rc=0):
         if "run" in args:
             args = [*args, *self.trusted]
-        p = subprocess.run([*self.common, *map(str,args)], capture_output=True, text=True)
+        p = subprocess.run([*self.common, *map(str,args)], capture_output=True, encoding="utf-8")
         self.assertEqual(p.returncode, rc, p.stderr + p.stdout)
         return json.loads(p.stdout or p.stderr)
 
@@ -43,18 +43,19 @@ class Engine(unittest.TestCase):
 
     def test_cache_and_dependents(self):
         second = dict(self.spec, id="next", deps=["inspect"], inputs=[],
-                      argv=["python3","-c","import shutil; shutil.copy('deps/inspect/size.json','size.json')"])
+                      argv=[sys.executable,"-c","import shutil; shutil.copy('deps/inspect/size.json','size.json')"])
         self.submit(second, self.spec)
         self.assertEqual([j["status"] for j in self.call("run")], ["done","done"])
         self.assertEqual([j["status"] for j in self.call("run")], ["cached","cached"])
         st = Store(str(self.root), self.base / "state")
+        self.addCleanup(st.db.close)
         next((st.base / "blobs").iterdir()).write_text("corruption")
         self.assertEqual(self.call("run")[1]["status"], "done")
         (self.root / "README.md").write_text("new input")
         self.assertEqual([j["status"] for j in self.call("run")], ["done","done"])
 
     def test_failure_timeout_and_isolation(self):
-        bad = dict(self.spec, id="bad", argv=["python3","-c","import time; time.sleep(10)"], timeout=1)
+        bad = dict(self.spec, id="bad", argv=[sys.executable,"-c","import time; time.sleep(10)"], timeout=1)
         self.submit(bad, dict(self.spec,id="child",deps=["bad"]), self.spec)
         jobs = self.call("run", rc=1)
         self.assertEqual([j["status"] for j in jobs], ["failed","blocked","done"])
@@ -69,7 +70,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(self.call("status"), [])
 
     def test_interrupted_worker(self):
-        s = dict(self.spec, argv=["python3","-c","import time; time.sleep(0.7); open('size.json','w').write('1')"])
+        s = dict(self.spec, argv=[sys.executable,"-c","import time; time.sleep(0.7); open('size.json','w').write('1')"])
         self.submit(s)
         worker = subprocess.Popen([*self.common,"run",*self.trusted],stdout=subprocess.DEVNULL)
         try:
@@ -96,6 +97,7 @@ class Engine(unittest.TestCase):
         self.call("checkpoint", self.data({"objective":"old","constraints":["quality"]}))
         self.call("checkpoint", self.data({"objective":"new"}))
         st = Store(str(self.root), self.base / "state")
+        self.addCleanup(st.db.close)
         with st.db:
             st.db.execute("UPDATE memory SET body='bad' WHERE id=2")
         self.assertEqual(self.call("resume")["handoff"]["objective"],"old")
@@ -127,7 +129,9 @@ class Engine(unittest.TestCase):
         self.common[3] = str(backup)
         self.assertEqual(self.call("resume")["handoff"]["objective"],"recover")
         original = Store(str(self.root),self.base/"state")
+        self.addCleanup(original.db.close)
         restored = Store(str(self.root),backup)
+        self.addCleanup(restored.db.close)
         self.assertEqual(sorted(p.name for p in (original.base/"blobs").iterdir()),
                          sorted(p.name for p in (restored.base/"blobs").iterdir()))
 
@@ -136,6 +140,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(self.call("route","approve final edit")["route"],"human")
         self.assertEqual(self.call("route","diagnose race","--complex")["effort"],"High")
         st = Store(str(self.root),self.base/"state")
+        self.addCleanup(st.db.close)
         with st.db:
             st.event("official_limits",{"primary":{"usedPercent":100,"resetsAt":time.time()+600}})
         self.assertEqual(self.call("route","draft a brief")["route"],"defer")
@@ -164,7 +169,7 @@ class Engine(unittest.TestCase):
         checkout = self.base / "clean checkout"
         shutil.copytree(repo, checkout, ignore=shutil.ignore_patterns(".git", "__pycache__"))
         home = self.base / "home"
-        env = dict(os.environ, HOME=str(home), AROCE_MODE="ECO")
+        env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), AROCE_MODE="ECO")
         env.pop("AROCE_STATE", None)
         env.pop("AROCE_PROJECTS", None)
         catalog = home / ".agents/skills"
@@ -181,7 +186,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(jobs[0]["status"], "done")
         invoke("uninstall.py")
         invoke("uninstall.py")
-        self.assertFalse(link.is_symlink())
+        self.assertFalse(os.path.lexists(link))
         self.assertTrue((home/".local/state/aroce").is_dir())
         link.mkdir()
         invoke("install.py", 1)

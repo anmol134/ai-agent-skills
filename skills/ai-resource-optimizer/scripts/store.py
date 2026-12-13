@@ -3,8 +3,10 @@ import hashlib
 import json
 import os
 import sqlite3
+import stat
 from pathlib import Path
-from evidence import source
+from evidence import source, revision_time
+from portability import relative_file
 
 PACKAGE = Path(__file__).resolve().parents[1]
 
@@ -26,16 +28,23 @@ def fingerprint(path):
     return stat_key(path.stat())
 
 
-def stat_key(stat):
-    return packed([stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns])
+def stat_key(stat, stream=None):
+    return packed([stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, revision_time(stat,stream) if stream else stat.st_ctime_ns])
 
 
 def inside(root, name):
-    p = Path(name)
-    if p.is_absolute() or ".." in p.parts or not p.parts:
-        raise ValueError(f"expected project-relative path: {name}")
-    full = (root / p).resolve()
-    full.relative_to(root)
+    p = relative_file(name)
+    full = root
+    for part in p.parts:
+        full = full / part
+        try:
+            info = full.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("linked project entries are forbidden")
+        if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
+            raise ValueError("hard-linked project files are forbidden")
     return full
 
 
@@ -49,7 +58,7 @@ FIELDS = {
 
 class Store:
     def __init__(self, project, state):
-        adapters = json.loads(Path(os.environ.get("AROCE_PROJECTS", PACKAGE / "adapters/projects.json")).expanduser().read_text())
+        adapters = json.loads(Path(os.environ.get("AROCE_PROJECTS", PACKAGE / "adapters/projects.json")).expanduser().read_text(encoding="utf-8-sig"))
         root, self.anchors = adapters.get(project, [project, []])
         self.root = Path(root).expanduser().resolve(strict=True)
         if not self.anchors:
@@ -96,12 +105,12 @@ class Store:
         changed = reads = 0
         for name in names or self.anchors:
             with source(self.root, name) as (stream, info):
-                stamp = stat_key(info)
+                stamp = stat_key(info,stream)
                 row = self.db.execute("SELECT stamp,sha FROM files WHERE path=?",(name,)).fetchone()
                 if row and row["stamp"] == stamp:
                     continue
                 sha = hashlib.file_digest(stream, "sha256").hexdigest()
-                if stat_key(os.fstat(stream.fileno())) != stamp:
+                if stat_key(os.fstat(stream.fileno()),stream) != stamp:
                     raise ValueError(f"source changed while indexing {name}")
             changed += int(not row or row["sha"] != sha)
             reads += 1
@@ -121,7 +130,7 @@ class Store:
             return dict(result, duplicate=True, expand="repeat with --full")
         lines, used = [], 0
         with source(self.root, name) as (f, info):
-            if stat_key(info) != stamp:
+            if stat_key(info,f) != stamp:
                 raise ValueError("source changed before retrieval")
             n = 1
             while n <= end:
@@ -141,7 +150,7 @@ class Store:
                 lines.append(line.decode("utf-8"))
                 used += len(line)
                 n += 1
-            if stat_key(os.fstat(f.fileno())) != stamp:
+            if stat_key(os.fstat(f.fileno()),f) != stamp:
                 raise ValueError(f"source changed while retrieving {name}")
         with self.db:
             self.event("read", key)

@@ -27,8 +27,11 @@ def profile(root):
     integration_root = Path.home() / ".agents/skills"
     known_skills = {name:(integration_root/name/"SKILL.md").is_file() for name in
                     ("ai-resource-optimizer","graphify","agent-browser")}
-    return dict(os=platform.system(), architecture=platform.machine(), logical_cpus=os.cpu_count(),
-                available_memory_bytes=memory, memory_basis="free pages" if platform.system()=="Darwin" else "MemAvailable",
+    release = platform.release()
+    managers = [name for name in ("winget","choco","scoop","brew","apt-get","dnf","pacman") if shutil.which(name)]
+    return dict(os_version=release, package_managers=managers,
+                wsl=platform.system()=="Linux" and "microsoft" in release.lower(), os=platform.system(), architecture=platform.machine(), logical_cpus=os.cpu_count(),
+                available_memory_bytes=memory, memory_basis="free pages" if platform.system()=="Darwin" else ("MemAvailable" if platform.system()=="Linux" else None),
                 disk_free_bytes=shutil.disk_usage(root).free, python=platform.python_version(),
                 sqlite=sqlite3.sqlite_version, tools=tools, gpu_execution_verified=None,
                 registered_skills=known_skills, metal_framework=Path("/System/Library/Frameworks/Metal.framework").is_dir())

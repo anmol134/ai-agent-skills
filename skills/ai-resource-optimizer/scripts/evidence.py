@@ -6,16 +6,19 @@ import os
 import re
 import sqlite3
 import stat
-from pathlib import Path
+from portability import relative_file
 
 MAX_FILE = 4 * 1024 * 1024
 
 
 @contextlib.contextmanager
 def source(root, name):
-    path = Path(name)
-    if path.is_absolute() or not path.parts or ".." in path.parts:
-        raise ValueError("expected relative path within project")
+    path = relative_file(name)
+    if os.name == "nt":
+        from windows_io import source as windows_source
+        with windows_source(root, path) as opened:
+            yield opened
+        return
     directory = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
     with contextlib.ExitStack() as stack:
         parent = os.open(root, directory)
@@ -31,8 +34,15 @@ def source(root, name):
         yield stream, info
 
 
-def stamp(info):
-    return str((info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns))
+def revision_time(info, stream):
+    if os.name == "nt":
+        from windows_io import change_time
+        return change_time(stream)
+    return info.st_ctime_ns
+
+
+def stamp(info, stream):
+    return str((info.st_dev, info.st_ino, info.st_size, revision_time(info, stream), info.st_mtime_ns))
 
 
 def prepare(db):
@@ -55,14 +65,14 @@ def refresh(st, table, names):
     for name in names:
         try:
             with source(st.root, name) as (stream, info):
-                generation = stamp(info)
+                generation = stamp(info, stream)
                 prior = db.execute("SELECT stamp FROM sources WHERE engine=? AND name=?", (table,name)).fetchone()
                 if prior and prior[0] == generation:
                     continue
                 if info.st_size > MAX_FILE:
                     raise ValueError("search supports text files up to 4 MiB each")
                 raw = stream.read(MAX_FILE + 1)
-                if len(raw) != info.st_size or stamp(os.fstat(stream.fileno())) != generation:
+                if len(raw) != info.st_size or stamp(os.fstat(stream.fileno()), stream) != generation:
                     raise ValueError("source changed during search")
                 lines = raw.decode("utf-8").split("\n")
                 if b"\x00" in raw:

@@ -4,7 +4,7 @@ Repeatedly reading whole project files and rerunning finished jobs consumes cont
 
 ## Installation
 
-Use Python 3.11+ on macOS or Linux. From this repository, run:
+Use CPython 3.11 or 3.12. On macOS or Linux run the following from this checkout. On Windows use `python scripts/install.py` or the [PowerShell instructions](docs/installation.md).
 
 ```sh
 python3 scripts/install.py
@@ -54,7 +54,17 @@ v0.2.0 adds ranked passages and expandable command logs. In a three-file fixture
 
 ## Platforms, security and limitations
 
-The regression suite was exercised on Apple Silicon macOS with Python 3.12. CI is configured for macOS and Ubuntu with Python 3.11 and 3.12. Native Windows lacks the POSIX facilities used by the runner. Git is required for custom command jobs. Codex CLI authentication is required for live provider status.
+The v0.2.1 candidate has the following local validation status. GitHub Actions must pass all six jobs before release.
+
+| Environment | Status | Evidence |
+|---|---|---|
+| macOS arm64, CPython 3.11 and 3.12 | VERIFIED | 24 local checks passed per interpreter, including install and recovery |
+| Ubuntu x64 | NOT_TESTED | Candidate hosted runs pending |
+| Windows x64 | PARTIALLY_VERIFIED | Portable path grammar tested on macOS. Native execution and PowerShell are NOT_TESTED |
+| WSL and native Windows Codex discovery | NOT_TESTED | Separate integration checks required |
+| Windows UNC evidence roots | UNSUPPORTED | Secure reads require a local drive |
+
+Git is required for custom command jobs. Codex CLI authentication is required for live provider status.
 
 **User-supplied commands run with your account's filesystem and network permissions.** Review the exact stored recipe with `show JOB`, including its program, scripts and dependencies. Only authorize reviewed jobs with `run --trust-command JOB`. Use a disposable isolated environment for unfamiliar code. Keep state, backups and logs private. The trust flag applies to the current run. Local budgets depend on caller participation. [Security policy](SECURITY.md)
 

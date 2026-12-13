@@ -1,5 +1,5 @@
 """Run trusted, bounded local recipes in new scratch directories."""
-import fcntl
+from portability import worker_lock, executable
 import graphlib
 import json
 import os
@@ -46,13 +46,14 @@ def submit(st, batch):
                 if not isinstance(s["inputs"], list) or not isinstance(s["outputs"], dict) or not s["outputs"]:
                     raise ValueError("declare inputs and output validators")
                 for p in [*s["inputs"], *s["outputs"]]:
-                    if not isinstance(p, str) or str(Path(p)) != p or p == ".":
+                    if not isinstance(p, str) or Path(p).as_posix() != p.replace(os.sep, "/") or p == ".":
                         raise ValueError("use normalized relative file paths")
-                    if Path(p).parts[:1] == ("deps",):
+                    if Path(p).parts and os.path.normcase(Path(p).parts[0]) == "deps":
                         raise ValueError("deps/ is reserved")
                     inside(st.root, p)
-                if set(s["inputs"]) & s["outputs"].keys():
-                    raise ValueError("input and output paths overlap")
+                paths = [*s["inputs"], *s["outputs"]]
+                if len({Path(p) for p in paths}) != len(paths):
+                    raise ValueError("duplicate or overlapping recipe paths")
                 for rule in s["outputs"].values():
                     if rule not in ("json", "nonempty") and not re.fullmatch(r"sha256:[a-f0-9]{64}", rule):
                         raise ValueError("unknown validator")
@@ -147,12 +148,12 @@ def summarize(log):
 def execute(st, s, deps, row):
     name = s["id"]
     env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG") if k in os.environ}
-    exe = shutil.which(s["argv"][0], path=env.get("PATH"))
-    if not exe:
-        raise ValueError(f"tool unavailable: {s['argv'][0]}")
+    exe = executable(s["argv"][0])
+    if os.name == "nt":
+        env.update({k: os.environ[k] for k in ("SystemRoot","TEMP","TMP","USERPROFILE") if k in os.environ})
     inputs = {p: filehash(inside(st.root, p)) for p in s["inputs"]}
     recipe = {k: v for k, v in s.items() if k not in ("id", "timeout", "retries")}
-    head = subprocess.run(["git", "-C", str(st.root), "rev-parse", "HEAD"], capture_output=True, timeout=5)
+    head = subprocess.run([executable("git"), "-C", str(st.root), "rev-parse", "HEAD"], capture_output=True, timeout=5)
     key = digest(packed([2, recipe, inputs, head.stdout.decode().strip(), env,
                          exe, filehash(Path(exe)), deps]).encode())
     cached = valid_cache(st, st.db.execute("SELECT body FROM cache WHERE key=?", (key,)).fetchone(), s["outputs"])
@@ -222,7 +223,8 @@ def execute(st, s, deps, row):
 def readme_size(st, name):
     # Query a single directory entry without opening it or following a link.
     info = (st.root / "README.md").lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise ValueError("README.md must be a regular, singly linked file")
     data = packed({"bytes": info.st_size}).encode()
     sha = digest(data)
@@ -248,8 +250,7 @@ def readme_size(st, name):
 
 
 def run(st, trusted=()):
-    with (st.base / "worker.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with worker_lock(st.base):
         rows = {r["id"]: r for r in st.db.execute("SELECT * FROM jobs")}
         specs = {k: json.loads(r["spec"]) for k, r in rows.items()}
         finished = {}

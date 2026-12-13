@@ -6,7 +6,10 @@ import sys
 
 
 def run():
-    child = subprocess.Popen(sys.argv[2:], start_new_session=True, stdin=subprocess.DEVNULL)
+    if os.name == "nt":
+        from windows_job import contain_supervisor
+        contain_supervisor()
+    child = subprocess.Popen(sys.argv[2:], start_new_session=os.name != "nt", stdin=subprocess.DEVNULL)
     try:
         return child.wait(timeout=float(sys.argv[1]))
     except subprocess.TimeoutExpired:
@@ -14,7 +17,10 @@ def run():
         return 124
     finally:
         try:
-            os.killpg(child.pid, signal.SIGKILL)
+            if os.name == "nt":
+                child.kill()
+            else:
+                os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
         child.wait()

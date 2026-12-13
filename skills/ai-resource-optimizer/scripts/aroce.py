@@ -8,20 +8,21 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 from pathlib import Path
 
 from runner import run, statuses, submit, save
 from store import filehash, inside
-import fcntl
+from portability import worker_lock
 from store import PACKAGE, Store, packed
 
-MODES = json.loads((PACKAGE / "config/modes.json").read_text())
+MODES = json.loads((PACKAGE / "config/modes.json").read_text(encoding="utf-8-sig"))
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", "vendor", "build", "dist", "cache"}
 
 
 def load(path):
-    return json.loads(Path(path).expanduser().read_text())
+    return json.loads(Path(path).expanduser().read_text(encoding="utf-8-sig"))
 
 
 def parser():
@@ -175,12 +176,12 @@ def project_command(a, st):
         dst = Path(a.destination).expanduser().resolve()
         if dst.exists() or dst.is_relative_to(st.base):
             raise ValueError("choose a new generation outside the runtime directory")
-        with (st.base / "worker.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with worker_lock(st.base):
             with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
                 generation = Path(tmp) / st.base.name
                 generation.mkdir()
-                with sqlite3.connect(generation / "state.sqlite") as target:
+                from contextlib import closing
+                with closing(sqlite3.connect(generation / "state.sqlite")) as target:
                     st.db.backup(target)
                     if target.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         raise ValueError("invalid database snapshot")
@@ -196,7 +197,8 @@ def project_command(a, st):
         root = st.root if a.under == "." else inside(st.root, a.under)
         found = []
         for folder, dirs, files in os.walk(root):
-            dirs[:] = sorted(d for d in dirs if d not in SKIP and not d.startswith("."))
+            dirs[:] = sorted(d for d in dirs if d not in SKIP and not d.startswith(".")
+                              and not (os.name == "nt" and (Path(folder)/d).lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT))
             for f in sorted(fnmatch.filter(files, a.pattern)):
                 if len(found) >= a.limit:
                     return {"paths": found, "more": True}
@@ -216,8 +218,7 @@ def project_command(a, st):
     if a.cmd == "submit":
         return submit(st, load(a.file))
     if a.cmd in ("accept", "retry"):
-        with (st.base / "worker.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with worker_lock(st.base):
             row = st.db.execute("SELECT * FROM jobs WHERE id=?", (a.job,)).fetchone()
             if not row:
                 raise ValueError("unknown job")
@@ -309,6 +310,9 @@ def project_command(a, st):
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
     try:
         args = parser().parse_args()
         output = main(args)

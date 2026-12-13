@@ -5,13 +5,14 @@ import queue
 import subprocess
 import threading
 import time
+from portability import executable
 
 
 def request(method):
     if method not in ("skills/list", "account/rateLimits/read", "account/usage/read"):
         raise ValueError("unsupported inspection")
-    proc = subprocess.Popen(["codex","app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+    proc = subprocess.Popen([executable("codex"),"app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=os.name != "nt")
     messages = queue.Queue()
     def collect():
         for line in proc.stdout:
