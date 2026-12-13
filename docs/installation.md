@@ -4,7 +4,7 @@ On macOS or Linux, from a stable checkout, run `python3 scripts/install.py`. Thi
 
 For an isolated trial use `python3 scripts/install.py --skills-dir ./trial-skills`. Remove the registration with `python3 scripts/uninstall.py --skills-dir ./trial-skills`. Omit the directory option to uninstall the default registration. Uninstall is repeatable and retains project state. To roll back a version, unregister its checkout and install the previously verified checkout. Before changing versions, use the backup command described in the usage guide.
 
-## Windows candidate
+## Windows x64
 
 Use a trusted checkout on a local NTFS drive. With CPython 3.11 or 3.12 on PATH, run `python scripts/install.py` and remove with `python scripts/uninstall.py`. The optional launcher checks python, py and python3. If local policy restricts PowerShell scripts, use the Python commands directly.
 

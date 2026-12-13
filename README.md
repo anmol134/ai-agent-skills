@@ -54,15 +54,15 @@ v0.2.0 adds ranked passages and expandable command logs. In a three-file fixture
 
 ## Platforms, security and limitations
 
-The v0.2.1 candidate has the following local validation status. GitHub Actions must pass all six jobs before release.
+All six jobs passed in the [v0.2.1 candidate CI run](https://github.com/anmol134/ai-agent-skills/actions/runs/49070267588). Counts below are per interpreter.
 
-| Environment | Status | Evidence |
+| Native runner | CPython versions | Regression results |
 |---|---|---|
-| macOS arm64, CPython 3.11 and 3.12 | VERIFIED | 24 local checks passed per interpreter, including install and recovery |
-| Ubuntu x64 | NOT_TESTED | Candidate hosted runs pending |
-| Windows x64 | PARTIALLY_VERIFIED | Portable path grammar tested on macOS. Native execution and PowerShell are NOT_TESTED |
-| WSL and native Windows Codex discovery | NOT_TESTED | Separate integration checks required |
-| Windows UNC evidence roots | UNSUPPORTED | Secure reads require a local drive |
+| Windows x64, build 26100 | 3.11.9 and 3.12.10 | 25 passed, plus PowerShell registration and removal |
+| macOS 26.7.3 arm64 | 3.11.9 and 3.12.10 | 24 passed, one Windows-only check skipped |
+| Ubuntu x86_64 | 3.11.18 and 3.12.16 | 24 passed, one Windows-only check skipped |
+
+WSL, Windows and Linux ARM64, and native Windows Codex integration remain untested. Windows evidence roots require a local drive. See the [installation and rollback guide](docs/installation.md).
 
 Git is required for custom command jobs. Codex CLI authentication is required for live provider status.
 

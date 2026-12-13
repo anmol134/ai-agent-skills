@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.2.1-rc.1
+## v0.2.1
 
 - Added a shared registration command with a Windows junction path and an optional PowerShell launcher.
 - Added Windows handle checks, worker locking, process-tree supervision and UTF-8 CLI output.
