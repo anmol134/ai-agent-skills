@@ -72,3 +72,7 @@ Git is required for custom command jobs. Codex CLI authentication is required fo
 ## Contributing
 
 Propose a focused change, document provenance and run the offline regression suite. Contributions must include synthetic fixtures and identify third-party material. [Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [v0.2.0 release notes](docs/release-v0.2.0.md)
+
+## Development roadmap
+
+v0.2.1 is the published foundation. v0.3.0 consolidates cognitive memory, task preparation and model advice. Planned milestones are v0.5.0 for research and environmental intelligence, v0.8.0 for autonomous and hybrid intelligence, and v1.0.0 for the complete cognitive architecture. Internal checkpoints support development between releases. Critical security fixes can ship independently.

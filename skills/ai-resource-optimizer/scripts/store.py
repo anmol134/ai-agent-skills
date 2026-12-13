@@ -49,7 +49,7 @@ FIELDS = {
     "objective": "", "milestone": "", "completed_tasks": [], "decisions": [],
     "authoritative_files": [], "artifact_hashes": {}, "remaining_tasks": [],
     "blockers": [], "failed_approaches": [], "test_results": [], "resume": "",
-    "requirements": [], "constraints": [], "evidence": []
+    "requirements": [], "constraints": [], "evidence": [], "lessons": []
 }
 
 
@@ -83,21 +83,27 @@ class Store:
             raise ValueError("no valid memory revision")
         return FIELDS.copy(), 0
 
-    def checkpoint(self, patch):
+    def checkpoint(self, patch, receipt=False):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             body, revision = self.memory()
             for k, v in patch.items():
                 if k not in FIELDS or type(v) is not type(FIELDS[k]):
                     raise ValueError(f"invalid checkpoint field {k}")
+            for lesson in patch.get("lessons", []):
+                fields = {"signature", "root_cause", "environment", "correction",
+                          "conditions", "preflight", "verification"}
+                if (not isinstance(lesson, dict) or set(lesson) != fields
+                        or not all(isinstance(v, str) and v.strip() for v in lesson.values())):
+                    raise ValueError("lessons require a verified correction and applicability record")
             if revision and all(packed(body.get(k)) == packed(v) for k, v in patch.items()):
-                return body
+                return {"revision": revision} if receipt else body
             body.update(patch)
             raw = packed(body)
-            self.db.execute("INSERT INTO memory(body,sha) VALUES(?,?)", (raw, digest(raw.encode())))
-        return body
+            row = self.db.execute("INSERT INTO memory(body,sha) VALUES(?,?)", (raw, digest(raw.encode())))
+        return {"revision": row.lastrowid} if receipt else body
 
-    def handoff(self, query, budget):
+    def handoff(self, query, budget, environment=None):
         body, revision = self.memory()
         active = {k: body[k] for k in ("requirements", "constraints", "blockers",
                                       "objective", "milestone", "resume") if body.get(k)}
@@ -112,17 +118,20 @@ class Store:
 
         ranked = []
         seen = set()
-        for field in ("remaining_tasks", "decisions", "test_results", "evidence",
+        for field in ("lessons", "remaining_tasks", "decisions", "test_results", "evidence",
                       "authoritative_files", "artifact_hashes", "failed_approaches", "completed_tasks"):
             values = body.get(field, [])
             if isinstance(values, dict):
                 values = [{k: v} for k, v in values.items()]
             for value in values:
+                if field == "lessons" and value["environment"] != environment:
+                    continue
                 key = (field, packed(value))
                 if key in seen:
                     continue
                 seen.add(key)
-                score = len(terms.intersection(re.findall(r"\w+", key[1].casefold())))
+                text = value["signature"] if field == "lessons" else key[1]
+                score = len(terms.intersection(re.findall(r"\w+", text.casefold())))
                 if score:
                     ranked.append((score, [field, value]))
         for _, entry in sorted(ranked, key=lambda pair: -pair[0]):

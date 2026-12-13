@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.2.2-rc.1
+## v0.3.0-rc.1
+
+- Added conservative task preparation, scoped failure recall and live model catalog advice. Incorporates the internally tested v0.2.2 memory engine.
+
+### Internal v0.2.2 milestone
 
 - Compact, budgeted project handoffs retain active requirements and recall matching current checkpoint records. Identical checkpoint writes reuse their revision.
 

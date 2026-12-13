@@ -9,7 +9,7 @@ from portability import executable
 
 
 def request(method):
-    if method not in ("skills/list", "account/rateLimits/read", "account/usage/read"):
+    if method not in ("skills/list", "account/rateLimits/read", "account/usage/read", "model/list"):
         raise ValueError("unsupported inspection")
     proc = subprocess.Popen([executable("codex"),"app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=os.name != "nt")
@@ -45,8 +45,19 @@ def request(method):
         msg = {"id":2,"method":method}
         if method == "skills/list":
             msg["params"] = {"cwds":[os.getcwd()],"forceReload":True}
+        if method == "model/list":
+            msg["params"] = {}
         send(msg)
         result = receive(2)
+        if method == "model/list":
+            models = list(result["data"])
+            while result.get("nextCursor"):
+                msg["id"] += 1
+                msg["params"]["cursor"] = result["nextCursor"]
+                send(msg)
+                result = receive(msg["id"])
+                models.extend(result["data"])
+            return models
         if method == "skills/list":
             return [{"enabled":s.get("enabled"),"path":s.get("path"),"scope":s.get("scope")}
                     for group in result["data"] for s in group["skills"] if s["name"]=="ai-resource-optimizer"]

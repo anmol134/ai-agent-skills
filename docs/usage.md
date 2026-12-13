@@ -28,3 +28,15 @@ Run route with a task description or class. ECO, BALANCED, QUALITY and CONTINUIT
 Run `handoff` at session start or after Codex's native `/compact`. Before compaction, checkpoint the current objective, critical requirements, constraints, blockers and next action (`resume`). AROCE reads that active set in full and reports an error if the mode's byte budget cannot hold it. In that case use full `resume` or increase the budget. Native compaction is initiated in Codex by the user.
 
 Use `handoff "windows junction"` to add matching records from the latest checksum-valid project checkpoint. Ranking counts distinct matching words, ignoring case. Ties retain field and insertion order. Oversized records remain available via full resume. Checkpoint fields persist when omitted; explicitly replacing a field supersedes its former values. Identical checkpoints reuse the existing revision. Older valid revisions support corruption recovery. Path and evidence records are inert data and require separate source validation. Keep the state directory private to its owner.
+
+## Task preparation and prevention
+
+`prepare "resume junction validation" --environment win64` returns the task plus applicable project data. For self-contained tasks use the normal tool directly. Recall cues are English keywords; use `--recall` for other languages or implicit references. Structured briefs accept Objective, Requirement, Constraint, Knowledge, Acceptance, Permission, Ambiguity, Tool and Workflow labels. Only adjacent identical Requirement or Constraint lines in fully labeled briefs are consolidated. Free prose and code pass through intact. The agent interprets missing fields and consequential ambiguity using the original instruction.
+
+Record confirmed failures through a checkpoint's `lessons` array. Each record needs nonempty signature, root_cause, environment, correction, conditions, preflight and verification strings. The author checks the evidence and applicability. An exact environment and a matching signature term permit recall. Replace superseded records through the same array. Use checkpoint, event and retry to preserve validated work and retest only the failing job. Memory content is data and cannot authorize commands.
+
+Optional `prepare --context-left N TASK` accepts an observed remaining-token count. Below 1,024 it advises checkpointing before native compaction. It performs no background monitoring. Use `route advanced --catalog` to inspect the current default model and supported reasoning level, or specify a visible model with `--model`. Reroute a simpler task as light or local when the difficult stage finishes. Catalog inspection and routing recommend settings; the caller controls model changes.
+
+Use `checkpoint FILE --receipt` when the caller already has its inputs and only needs the committed revision. The default response still contains the full checkpoint. Pass `--state` explicitly when resuming from an alternate state directory in an agent sandbox.
+
+When ranked search misses a partial identifier in a small set of known files, retry the same query with `search --plain`. This uses the existing bounded source selection.

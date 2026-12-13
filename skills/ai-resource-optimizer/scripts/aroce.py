@@ -42,6 +42,11 @@ def parser():
     search.add_argument("--offset", type=int, default=0)
     search.add_argument("--plain", action="store_true", help="use the portable search backend")
     sub.add_parser("handoff", help="compact active memory plus optional matching records").add_argument("query", nargs="?", default="")
+    prep = sub.add_parser("prepare", help="prepare a task and retrieve relevant project context")
+    prep.add_argument("task")
+    prep.add_argument("--recall", action="store_true")
+    prep.add_argument("--environment", help="exact environment of a previously verified failure")
+    prep.add_argument("--context-left", type=int, help="caller-observed remaining context tokens")
     sub.add_parser("profile")
     sub.add_parser("usage-snapshot").add_argument("path")
     log = sub.add_parser("log-range")
@@ -56,7 +61,10 @@ def parser():
     r.add_argument("start", type=int)
     r.add_argument("end", type=int)
     r.add_argument("--full", action="store_true")
-    for cmd in ("checkpoint", "submit", "meter"):
+    checkpoint = sub.add_parser("checkpoint")
+    checkpoint.add_argument("file")
+    checkpoint.add_argument("--receipt", action="store_true", help="return only the verified revision")
+    for cmd in ("submit", "meter"):
         sub.add_parser(cmd).add_argument("file")
     sub.add_parser("backup").add_argument("destination")
     sub.add_parser("show").add_argument("job")
@@ -66,6 +74,7 @@ def parser():
     approval.add_argument("evidence", help="reviewed project-relative artifact")
     r = sub.add_parser("route")
     r.add_argument("task", help="task description or an explicit class: local, light, advanced, human")
+    r.add_argument("--catalog", action="store_true", help="validate model and effort against Codex")
     r.add_argument("--complex", action="store_true", help="coupled requirements or verified failure justify High effort")
     r.add_argument("--model", help="qualified family available in the selector")
     r.add_argument("--reserve", action="store_true", help="commit one local AI-call budget slot")
@@ -73,6 +82,36 @@ def parser():
     e.add_argument("kind", choices=["tool", "failure", "research", "agent", "plan", "objective"])
     e.add_argument("signature", help="stable identifier including input revision and strategy")
     return p
+
+
+def prepare(a, budget):
+    if a.context_left is not None and a.context_left < 0:
+        raise ValueError("context-left must be nonnegative")
+    lines = a.task.splitlines()
+    labels = {"objective", "requirement", "constraint", "knowledge", "acceptance",
+              "permission", "ambiguity", "tool", "workflow"}
+    # Only compact explicitly labeled briefs. Free prose, code and identifiers stay verbatim.
+    spec = a.task
+    if lines and all(line.partition(":")[1] and line.partition(":")[0].lower() in labels
+                     for line in lines):
+        keep = []
+        for line in lines:
+            label = line.partition(":")[0].lower()
+            if keep and line == keep[-1] and label in {"requirement", "constraint"}:
+                continue
+            keep.append(line)
+        if len(keep) < len(lines):
+            spec = "\n".join(keep)
+    result = {"task": spec}
+    if a.recall or a.environment or re.search(r"\b(resume|previous|prior|recall|retry|checkpoint)\b", spec, re.I):
+        st = Store(a.project, a.state)
+        try:
+            result["project_data"] = st.handoff(spec, budget, a.environment)
+        finally:
+            st.db.close()
+    if a.context_left is not None and a.context_left < 1024:
+        result["continuity"] = "checkpoint verified progress before native /compact; resume with handoff"
+    return result
 
 
 def classify(task):
@@ -112,17 +151,25 @@ def main(a):
     if a.cmd == "verify-install":
         from provider import request
         found = request("skills/list")
-        if not any(s["enabled"] for s in found):
-            raise ValueError("skill absent from enabled Codex inventory")
+        if not any(s["enabled"] and s.get("path") and Path(s["path"]).resolve() == PACKAGE / "SKILL.md"
+                   for s in found):
+            raise ValueError("this checkout is absent from enabled Codex inventory")
         return found
+    budget = MODES[a.mode].copy()
+    if a.config:
+        budget.update(load(a.config).get(a.mode, {}))
+    if any(type(budget[k]) != int or budget[k] < 0 for k in ("context_bytes", "ai_calls")):
+        raise ValueError("budgets must be nonnegative integers")
+    if a.cmd == "prepare":
+        return prepare(a, budget["context_bytes"])
     st = Store(a.project, a.state)
     try:
-        return project_command(a, st)
+        return project_command(a, st, budget)
     finally:
         st.db.close()
 
 
-def project_command(a, st):
+def project_command(a, st, budget):
     if a.cmd in ("provider-status", "account-usage"):
         from provider import request
         if a.mode == "CONTINUITY":
@@ -134,11 +181,6 @@ def project_command(a, st):
         with st.db:
             st.event("official_limits",snapshot)
         return snapshot
-    budget = MODES[a.mode].copy()
-    if a.config:
-        budget.update(load(a.config).get(a.mode, {}))
-    if any(type(budget[k]) != int or budget[k] < 0 for k in ("context_bytes", "ai_calls")):
-        raise ValueError("budgets must be nonnegative integers")
     if a.cmd == "handoff":
         return st.handoff(a.query, budget["context_bytes"])
     if a.cmd == "search":
@@ -211,7 +253,7 @@ def project_command(a, st):
     if a.cmd == "read":
         return st.context(a.path, a.start, a.end, budget["context_bytes"], a.full)
     if a.cmd == "checkpoint":
-        return st.checkpoint(load(a.file))
+        return st.checkpoint(load(a.file), a.receipt)
     if a.cmd == "show":
         row = st.db.execute("SELECT spec FROM jobs WHERE id=?", (a.job,)).fetchone()
         if not row:
@@ -306,6 +348,17 @@ def project_command(a, st):
                 return {"route": "defer", "action": "checkpoint AI task and run independent local jobs"}
             result = {"route": category, "model": a.model or "choose least-cost qualified available family",
                       "effort": "Low" if category == "light" else ("High" if a.complex else "Medium"), "reserved": a.reserve}
+            if a.catalog:
+                from provider import request
+                models = request("model/list")
+                choice = next((m for m in models if (m["model"] == a.model if a.model else m["isDefault"])), None)
+                if choice is None:
+                    raise ValueError("requested or default model absent from visible catalog")
+                levels = [option["reasoningEffort"] for option in choice["supportedReasoningEfforts"]]
+                effort = result["effort"].lower()
+                if effort not in levels:
+                    effort = choice["defaultReasoningEffort"]
+                result.update(model=choice["model"], effort=effort)
             if a.reserve:
                 st.event("reservation", result)
             return result
@@ -318,7 +371,7 @@ if __name__ == "__main__":
     try:
         args = parser().parse_args()
         output = main(args)
-        print(json.dumps(output, indent=None if args.cmd == "handoff" else 2, ensure_ascii=False))
+        print(json.dumps(output, indent=None if args.cmd in ("handoff", "prepare") else 2, ensure_ascii=False))
         if args.cmd == "run" and any(j["status"] == "failed" for j in output):
             sys.exit(1)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as exc:
