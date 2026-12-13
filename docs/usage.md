@@ -22,3 +22,9 @@ A custom command recipe declares its argv, inputs, output validators, tool versi
 Use read with --full when earlier evidence has left the conversation. Checkpoint objectives, constraints, test outcomes and exact resume instructions before changing sessions. A recovered SQLite revision restores the handoff. A verified backup also restores queue metadata and blobs.
 
 Run route with a task description or class. ECO, BALANCED, QUALITY and CONTINUITY set local policy. Reservations and measurements require caller participation. CONTINUITY defers AI work while local jobs drain. provider-status explicitly requests official data through a configured Codex CLI. Local budgets are project-specific and cannot enforce provider limits across other clients.
+
+## Working memory and context compaction
+
+Run `handoff` at session start or after Codex's native `/compact`. Before compaction, checkpoint the current objective, critical requirements, constraints, blockers and next action (`resume`). AROCE reads that active set in full and reports an error if the mode's byte budget cannot hold it. In that case use full `resume` or increase the budget. Native compaction is initiated in Codex by the user.
+
+Use `handoff "windows junction"` to add matching records from the latest checksum-valid project checkpoint. Ranking counts distinct matching words, ignoring case. Ties retain field and insertion order. Oversized records remain available via full resume. Checkpoint fields persist when omitted; explicitly replacing a field supersedes its former values. Identical checkpoints reuse the existing revision. Older valid revisions support corruption recovery. Path and evidence records are inert data and require separate source validation. Keep the state directory private to its owner.

@@ -35,6 +35,38 @@ class Context(unittest.TestCase):
     def cli(self,*args):
         return main(parser().parse_args(["--mode","ECO","--state",str(self.state),"-p",str(self.root),*args]))
 
+    def test_memory_gating_and_isolation(self):
+        self.store.checkpoint({"requirements": ["preserve locks"], "evidence": ["old junction"]})
+        patch = {"evidence": ["café junction", "café junction", "unrelated"],
+                 "decisions": ["junction fallback"]}
+        self.store.checkpoint(patch)
+        self.store.checkpoint(patch)
+        result = self.cli("handoff", "CAFÉ junction")
+        self.assertEqual(result["revision"], 2)
+        self.assertEqual(result["recall"], [["evidence", "café junction"],
+                                            ["decisions", "junction fallback"]])
+        self.assertEqual(result["active"], {"requirements": ["preserve locks"]})
+        self.assertEqual(self.cli("handoff")["recall"], [])
+        self.assertEqual(self.cli("handoff", "old")["recall"], [])
+        other = self.state.parent / "other"
+        other.mkdir()
+        self.assertEqual(self.cli("-p", str(other), "handoff", "junction")["revision"], 0)
+
+    def test_memory_budget_and_recovery(self):
+        self.store.checkpoint({"constraints": ["安全"], "evidence": ["match " * 3000, "match"]})
+        handoff = self.cli("handoff", "match")
+        self.assertEqual(handoff["recall"], [["evidence", "match"]])
+        size = len(json.dumps(handoff, ensure_ascii=False).encode()) + len(os.linesep)
+        self.assertEqual(self.store.handoff("match", size), handoff)
+        self.assertEqual(self.store.handoff("match", size-1)["recall"], [])
+        self.store.checkpoint({"blockers": ["安全"*3000]})
+        with self.assertRaisesRegex(ValueError, "active memory"):
+            self.cli("handoff")
+        self.assertTrue(self.cli("resume")["handoff"]["blockers"])
+        with self.store.db:
+            self.store.db.execute("UPDATE memory SET sha='damaged' WHERE id=2")
+        self.assertEqual(self.cli("handoff", "match"), handoff)
+
     def test_search_lifecycle(self):
         for plain in (False,True):
             with self.subTest(plain=plain):

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import stat
 from pathlib import Path
@@ -22,10 +23,6 @@ def digest(data):
 def filehash(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def fingerprint(path):
-    return stat_key(path.stat())
 
 
 def stat_key(stat, stream=None):
@@ -89,14 +86,53 @@ class Store:
     def checkpoint(self, patch):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            body, _ = self.memory()
+            body, revision = self.memory()
             for k, v in patch.items():
                 if k not in FIELDS or type(v) is not type(FIELDS[k]):
                     raise ValueError(f"invalid checkpoint field {k}")
+            if revision and all(packed(body.get(k)) == packed(v) for k, v in patch.items()):
+                return body
             body.update(patch)
             raw = packed(body)
             self.db.execute("INSERT INTO memory(body,sha) VALUES(?,?)", (raw, digest(raw.encode())))
         return body
+
+    def handoff(self, query, budget):
+        body, revision = self.memory()
+        active = {k: body[k] for k in ("requirements", "constraints", "blockers",
+                                      "objective", "milestone", "resume") if body.get(k)}
+        result = {"revision": revision, "active": active, "recall": []}
+        # Match the compact CLI JSON encoding, including its line terminator.
+        available = budget - len(json.dumps(result, ensure_ascii=False).encode()) - len(os.linesep)
+        if available < 0:
+            raise ValueError("active memory exceeds context budget; use resume or raise context_bytes")
+        terms = set(re.findall(r"\w+", query.casefold()))
+        if not terms:
+            return result
+
+        ranked = []
+        seen = set()
+        for field in ("remaining_tasks", "decisions", "test_results", "evidence",
+                      "authoritative_files", "artifact_hashes", "failed_approaches", "completed_tasks"):
+            values = body.get(field, [])
+            if isinstance(values, dict):
+                values = [{k: v} for k, v in values.items()]
+            for value in values:
+                key = (field, packed(value))
+                if key in seen:
+                    continue
+                seen.add(key)
+                score = len(terms.intersection(re.findall(r"\w+", key[1].casefold())))
+                if score:
+                    ranked.append((score, [field, value]))
+        for _, entry in sorted(ranked, key=lambda pair: -pair[0]):
+            cost = len(json.dumps(entry, ensure_ascii=False).encode())
+            if result["recall"]:
+                cost += 2  # comma and space between array entries
+            if cost <= available:
+                result["recall"].append(entry)
+                available -= cost
+        return result
 
     def event(self, kind, payload):
         self.db.execute("INSERT INTO events(kind,body) VALUES(?,?)", (kind, packed(payload)))

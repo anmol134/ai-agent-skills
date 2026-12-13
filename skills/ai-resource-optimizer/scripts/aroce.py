@@ -3,7 +3,6 @@
 import argparse
 import datetime
 import fnmatch
-import graphlib
 import json
 import os
 import re
@@ -42,6 +41,7 @@ def parser():
     search.add_argument("--full", action="store_true", help="expand previously returned evidence")
     search.add_argument("--offset", type=int, default=0)
     search.add_argument("--plain", action="store_true", help="use the portable search backend")
+    sub.add_parser("handoff", help="compact active memory plus optional matching records").add_argument("query", nargs="?", default="")
     sub.add_parser("profile")
     sub.add_parser("usage-snapshot").add_argument("path")
     log = sub.add_parser("log-range")
@@ -139,6 +139,8 @@ def project_command(a, st):
         budget.update(load(a.config).get(a.mode, {}))
     if any(type(budget[k]) != int or budget[k] < 0 for k in ("context_bytes", "ai_calls")):
         raise ValueError("budgets must be nonnegative integers")
+    if a.cmd == "handoff":
+        return st.handoff(a.query, budget["context_bytes"])
     if a.cmd == "search":
         from evidence import passages
         return passages(st, a.paths, a.query, budget["context_bytes"], a.plain, a.full, a.offset)
@@ -316,9 +318,9 @@ if __name__ == "__main__":
     try:
         args = parser().parse_args()
         output = main(args)
-        print(json.dumps(output, indent=2, ensure_ascii=False))
+        print(json.dumps(output, indent=None if args.cmd == "handoff" else 2, ensure_ascii=False))
         if args.cmd == "run" and any(j["status"] == "failed" for j in output):
             sys.exit(1)
-    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, graphlib.CycleError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         sys.exit(2)

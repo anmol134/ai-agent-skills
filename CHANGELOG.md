@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.2-rc.1
+
+- Compact, budgeted project handoffs retain active requirements and recall matching current checkpoint records. Identical checkpoint writes reuse their revision.
+
 ## v0.2.1
 
 - Added a shared registration command with a Windows junction path and an optional PowerShell launcher.

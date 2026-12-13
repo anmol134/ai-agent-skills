@@ -29,6 +29,7 @@ The demo records the byte size of the sample README and leaves an editorial task
 
 | Goal | Command after `python3 "$cli" -p "$project"` |
 |---|---|
+| Resume with active project memory or recall matching records | `handoff`, `handoff "windows junction"` |
 | Index evidence and retrieve part of a file | `index README.md`, then `read README.md 1 3` |
 | Rank passages across selected files | `search notebook README.md`; expand with `--full` |
 | Read captured output or inspect local capabilities | `log-range JOB 0`, `profile` |
