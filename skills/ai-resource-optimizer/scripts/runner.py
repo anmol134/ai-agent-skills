@@ -41,7 +41,8 @@ def submit(st, batch):
             elif s.get("kind", "local") == "local":
                 if not isinstance(s["argv"], list) or not s["argv"] or not all(isinstance(a, str) for a in s["argv"]):
                     raise ValueError("expected argv array")
-                if not (1 <= s.get("timeout", 60) <= 86400 and 0 <= s.get("retries", 0) <= 4):
+                retries = s.get("retries", 0)
+                if type(retries) is not int or not (1 <= s.get("timeout", 60) <= 86400 and 0 <= retries <= 4):
                     raise ValueError("timeout or retries out of bounds")
                 if not isinstance(s["inputs"], list) or not isinstance(s["outputs"], dict) or not s["outputs"]:
                     raise ValueError("declare inputs and output validators")

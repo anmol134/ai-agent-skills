@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 import stat
+from collections import Counter
 from pathlib import Path
 from evidence import source, revision_time
 from portability import relative_file
@@ -103,7 +104,7 @@ class Store:
             row = self.db.execute("INSERT INTO memory(body,sha) VALUES(?,?)", (raw, digest(raw.encode())))
         return {"revision": row.lastrowid} if receipt else body
 
-    def handoff(self, query, budget, environment=None):
+    def handoff(self, query, budget, environment=None, *, selective=False):
         body, revision = self.memory()
         active = {k: body[k] for k in ("requirements", "constraints", "blockers",
                                       "objective", "milestone", "resume") if body.get(k)}
@@ -116,7 +117,8 @@ class Store:
         if not terms:
             return result
 
-        ranked = []
+        matches = []
+        frequency = Counter()
         seen = set()
         for field in ("lessons", "remaining_tasks", "decisions", "test_results", "evidence",
                       "authoritative_files", "artifact_hashes", "failed_approaches", "completed_tasks"):
@@ -131,16 +133,34 @@ class Store:
                     continue
                 seen.add(key)
                 text = value["signature"] if field == "lessons" else key[1]
-                score = len(terms.intersection(re.findall(r"\w+", text.casefold())))
-                if score:
-                    ranked.append((score, [field, value]))
-        for _, entry in sorted(ranked, key=lambda pair: -pair[0]):
+                words = set(re.findall(r"\w+", text.casefold()))
+                if field == "lessons" and not words.issubset(terms):
+                    continue
+                hits = terms.intersection(words)
+                if hits:
+                    matches.append((hits, [field, value]))
+                    if selective and field == "evidence":
+                        frequency.update(hits)
+        # A generic word in most matching evidence should not fill the packet
+        # when the task also names a distinguishing identifier.
+        count = sum(entry[0] == "evidence" for _, entry in matches) if frequency else 0
+        specific = {term for term, n in frequency.items() if n * 2 <= count}
+        ranked = [(int(entry[0] != "evidence" or not specific or bool(hits & specific)),
+                   len(hits), entry) for hits, entry in matches]
+        # Reserve space for the largest possible omission count before packing.
+        result["omitted"] = len(ranked)
+        available -= len(json.dumps(result, ensure_ascii=False).encode()) - (
+            budget - available - len(os.linesep))
+        if available < 0:
+            raise ValueError("active memory exceeds context budget; use resume or raise context_bytes")
+        for _, _, entry in sorted(ranked, key=lambda item: (-item[0], -item[1])):
             cost = len(json.dumps(entry, ensure_ascii=False).encode())
             if result["recall"]:
                 cost += 2  # comma and space between array entries
             if cost <= available:
                 result["recall"].append(entry)
                 available -= cost
+        result["omitted"] = len(ranked) - len(result["recall"])
         return result
 
     def event(self, kind, payload):

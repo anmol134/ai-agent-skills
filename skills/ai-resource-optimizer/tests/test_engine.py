@@ -41,6 +41,11 @@ class Engine(unittest.TestCase):
         self.trusted.extend(v for s in spec if "argv" in s for v in ("--trust-command", s["id"]))
         return self.call("submit", self.data(spec))
 
+    def test_fractional_retry_rejected_before_scheduling(self):
+        result = self.call("submit", self.data([dict(self.spec, retries=0.5)]), rc=2)
+        self.assertIn("retries", result["error"])
+        self.assertEqual(self.call("status"), [])
+
     def test_cache_and_dependents(self):
         second = dict(self.spec, id="next", deps=["inspect"], inputs=[],
                       argv=[sys.executable,"-c","import shutil; shutil.copy('deps/inspect/size.json','size.json')"])

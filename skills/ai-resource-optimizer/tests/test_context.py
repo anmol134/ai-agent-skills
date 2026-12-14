@@ -66,6 +66,42 @@ class Context(unittest.TestCase):
             self.assertEqual(self.cli("checkpoint", str(patch), "--receipt"), {"revision": 1})
         self.assertEqual(self.cli("checkpoint", str(patch))["requirements"], ["keep R17"])
 
+    def test_selective_evidence_and_lesson_signature(self):
+        lesson = dict(signature="cobalt failure", environment="win64", root_cause="fixture missing",
+                      correction="restore", conditions="absent", preflight="check fixture", verification="retest OK")
+        records = ["validation cobalt ID7"] + [f"validation batch {i}" for i in range(20)]
+        self.store.checkpoint({"evidence": records, "lessons": [lesson], "constraints": ["local only"]})
+        data = self.cli("prepare", "retry validation cobalt", "--environment", "win64")["project_data"]
+        self.assertEqual(data["recall"][0], ["evidence", records[0]])
+        self.assertEqual(len(data["recall"]) + data["omitted"], len(records))
+        self.assertIn(["evidence", records[1]], data["recall"])
+        self.assertEqual(data["active"]["constraints"], ["local only"])
+        self.assertIn(["lessons", lesson], self.cli("prepare", "retry cobalt failure",
+                      "--environment", "win64")["project_data"]["recall"])
+        self.assertEqual(len(self.cli("handoff", "validation")["recall"]), 21)
+
+    def test_selective_reports_budget_omissions(self):
+        self.store.checkpoint({"evidence": ["validation cobalt " + "x" * 100] +
+                               [f"validation batch {i} " + "x" * 100 for i in range(8)]})
+        data = self.store.handoff("validation cobalt", 400, selective=True)
+        self.assertEqual(data["recall"][0][1][:17], "validation cobalt")
+        self.assertEqual(len(data["recall"]) + data["omitted"], 9)
+        self.assertGreater(data["omitted"], 0)
+        self.assertLessEqual(len(json.dumps(data, ensure_ascii=False).encode()) + len(os.linesep), 400)
+
+    def test_compiler_retains_line_endings(self):
+        task = "Objective: ID_47\r\nConstraint: local\r\nConstraint: local\r\n"
+        self.assertEqual(self.cli("prepare", task)["task"], "Objective: ID_47\r\nConstraint: local\r\n")
+
+    def test_catalog_uses_lowest_sufficient_advertised_effort(self):
+        from unittest.mock import patch
+        model = {"isDefault": True, "model": "fixture", "defaultReasoningEffort": "high",
+                 "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("medium","high")]}
+        with patch("provider.request", return_value=[model]) as inspect:
+            self.assertEqual(self.cli("route", "light", "--catalog")["effort"], "medium")
+            self.assertEqual(self.cli("route", "local", "--catalog")["route"], "local")
+            inspect.assert_called_once_with("model/list")
+
     def test_prepare_preserves_scope(self):
         task = "Objective: Check ID-X_19\nRequirement: keep R17\nRequirement: keep R17\nPermission: local only"
         self.assertEqual(self.cli("prepare", task), {"task": task.replace("Requirement: keep R17\n", "", 1)})
@@ -111,6 +147,7 @@ class Context(unittest.TestCase):
         self.store.checkpoint({"constraints": ["安全"], "evidence": ["match " * 3000, "match"]})
         handoff = self.cli("handoff", "match")
         self.assertEqual(handoff["recall"], [["evidence", "match"]])
+        self.assertEqual(handoff["omitted"], 1)
         size = len(json.dumps(handoff, ensure_ascii=False).encode()) + len(os.linesep)
         self.assertEqual(self.store.handoff("match", size), handoff)
         self.assertEqual(self.store.handoff("match", size-1)["recall"], [])

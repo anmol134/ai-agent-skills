@@ -87,7 +87,7 @@ def parser():
 def prepare(a, budget):
     if a.context_left is not None and a.context_left < 0:
         raise ValueError("context-left must be nonnegative")
-    lines = a.task.splitlines()
+    lines = a.task.splitlines(keepends=True)
     labels = {"objective", "requirement", "constraint", "knowledge", "acceptance",
               "permission", "ambiguity", "tool", "workflow"}
     # Only compact explicitly labeled briefs. Free prose, code and identifiers stay verbatim.
@@ -97,16 +97,17 @@ def prepare(a, budget):
         keep = []
         for line in lines:
             label = line.partition(":")[0].lower()
-            if keep and line == keep[-1] and label in {"requirement", "constraint"}:
+            if keep and line.rstrip("\r\n") == keep[-1].rstrip("\r\n") and label in {"requirement", "constraint"}:
+                keep[-1] = line
                 continue
             keep.append(line)
         if len(keep) < len(lines):
-            spec = "\n".join(keep)
+            spec = "".join(keep)
     result = {"task": spec}
     if a.recall or a.environment or re.search(r"\b(resume|previous|prior|recall|retry|checkpoint)\b", spec, re.I):
         st = Store(a.project, a.state)
         try:
-            result["project_data"] = st.handoff(spec, budget, a.environment)
+            result["project_data"] = st.handoff(spec, budget, a.environment, selective=True)
         finally:
             st.db.close()
     if a.context_left is not None and a.context_left < 1024:
@@ -357,7 +358,11 @@ def project_command(a, st, budget):
                 levels = [option["reasoningEffort"] for option in choice["supportedReasoningEfforts"]]
                 effort = result["effort"].lower()
                 if effort not in levels:
-                    effort = choice["defaultReasoningEffort"]
+                    order = ["none", "minimal", "low", "medium", "high", "xhigh"]
+                    sufficient = [level for level in order[order.index(effort):] if level in levels]
+                    effort = sufficient[0] if sufficient else choice["defaultReasoningEffort"]
+                    if effort not in levels:
+                        raise ValueError("catalog reports no usable reasoning control")
                 result.update(model=choice["model"], effort=effort)
             if a.reserve:
                 st.event("reservation", result)
