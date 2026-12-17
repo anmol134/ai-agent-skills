@@ -12,9 +12,8 @@ import sys
 from pathlib import Path
 
 from runner import run, statuses, submit, save
-from store import filehash, inside
 from portability import worker_lock
-from store import PACKAGE, Store, packed
+from store import CHECKPOINT_MAX_BYTES, PACKAGE, Store, checkpoint_json, filehash, inside, packed
 
 MODES = json.loads((PACKAGE / "config/modes.json").read_text(encoding="utf-8-sig"))
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", "vendor", "build", "dist", "cache"}
@@ -40,11 +39,18 @@ def parser():
     search.add_argument("paths", nargs="+")
     search.add_argument("--full", action="store_true", help="expand previously returned evidence")
     search.add_argument("--offset", type=int, default=0)
-    search.add_argument("--plain", action="store_true", help="use the portable search backend")
-    sub.add_parser("handoff", help="compact active memory plus optional matching records").add_argument("query", nargs="?", default="")
+    backend = search.add_mutually_exclusive_group()
+    backend.add_argument("--plain", action="store_true", help="use the portable search backend")
+    backend.add_argument("--auto", action="store_true",
+                         help="use exact keyword lookup for one simple term in one small file; rank other searches")
+    handoff = sub.add_parser("handoff", help="compact active memory plus optional matching records")
+    handoff.add_argument("query", nargs="?", default="")
+    handoff.add_argument("--evidence-id", help="strictly filter evidence by one known identifier")
     prep = sub.add_parser("prepare", help="prepare a task and retrieve relevant project context")
     prep.add_argument("task")
     prep.add_argument("--recall", action="store_true")
+    prep.add_argument("--focused-recall", action="store_true", help="omit only generic evidence when a rarer query term matches")
+    prep.add_argument("--evidence-id", help="strictly filter evidence by one known identifier")
     prep.add_argument("--environment", help="exact environment of a previously verified failure")
     prep.add_argument("--context-left", type=int, help="caller-observed remaining context tokens")
     sub.add_parser("profile")
@@ -63,6 +69,8 @@ def parser():
     r.add_argument("--full", action="store_true")
     checkpoint = sub.add_parser("checkpoint")
     checkpoint.add_argument("file")
+    checkpoint.add_argument("--if-revision", type=int, default=None, help="abort if the current verified revision changed")
+    checkpoint.add_argument("--evidence-only", action="store_true", help="append untrusted evidence strings only")
     checkpoint.add_argument("--receipt", action="store_true", help="return only the verified revision")
     for cmd in ("submit", "meter"):
         sub.add_parser(cmd).add_argument("file")
@@ -104,10 +112,11 @@ def prepare(a, budget):
         if len(keep) < len(lines):
             spec = "".join(keep)
     result = {"task": spec}
-    if a.recall or a.environment or re.search(r"\b(resume|previous|prior|recall|retry|checkpoint)\b", spec, re.I):
+    if a.recall or a.focused_recall or a.evidence_id is not None or a.environment or re.search(r"\b(resume|previous|prior|recall|retry|checkpoint)\b", spec, re.I):
         st = Store(a.project, a.state)
         try:
-            result["project_data"] = st.handoff(spec, budget, a.environment, selective=True)
+            result["project_data"] = st.handoff(spec, budget, a.environment, selective=True,
+                                                focused=a.focused_recall, evidence_id=a.evidence_id)
         finally:
             st.db.close()
     if a.context_left is not None and a.context_left < 1024:
@@ -183,10 +192,11 @@ def project_command(a, st, budget):
             st.event("official_limits",snapshot)
         return snapshot
     if a.cmd == "handoff":
-        return st.handoff(a.query, budget["context_bytes"])
+        return st.handoff(a.query, budget["context_bytes"], evidence_id=a.evidence_id)
     if a.cmd == "search":
         from evidence import passages
-        return passages(st, a.paths, a.query, budget["context_bytes"], a.plain, a.full, a.offset)
+        return passages(st, a.paths, a.query, budget["context_bytes"], a.plain, a.full, a.offset,
+                        auto=a.auto)
     if a.cmd == "profile":
         from observations import profile
         snapshot = profile(st.root)
@@ -254,7 +264,12 @@ def project_command(a, st, budget):
     if a.cmd == "read":
         return st.context(a.path, a.start, a.end, budget["context_bytes"], a.full)
     if a.cmd == "checkpoint":
-        return st.checkpoint(load(a.file), a.receipt)
+        with Path(a.file).expanduser().open("rb") as stream:
+            raw = stream.read(CHECKPOINT_MAX_BYTES + 1)
+        if len(raw) > CHECKPOINT_MAX_BYTES:
+            raise ValueError("checkpoint exceeds byte limit")
+        return st.checkpoint(checkpoint_json(raw.decode("utf-8-sig")), a.receipt,
+                             expected_revision=a.if_revision, evidence_only=a.evidence_only)
     if a.cmd == "show":
         row = st.db.execute("SELECT spec FROM jobs WHERE id=?", (a.job,)).fetchone()
         if not row:
@@ -334,8 +349,7 @@ def project_command(a, st, budget):
             return {"route":"assess","action":"split the task or supply its qualified class"}
         if category in ("human", "local"):
             return {"route": category}
-        with st.db:
-            st.db.execute("BEGIN IMMEDIATE")
+        def allowed():
             daily = ledger(st)
             used = max(daily["events"].get("reservation", 0), sum(
                 group.get("ai_calls", 0) for group in daily["reported_deltas"].values()))
@@ -345,28 +359,46 @@ def project_command(a, st, budget):
             exhausted = any(window and (window.get("usedPercent") or 0) >= 100 and
                             (window.get("resetsAt") or 0) > now for window in
                             (limits.get("primary"),limits.get("secondary")))
-            if a.mode == "CONTINUITY" or exhausted or used >= budget["ai_calls"]:
-                return {"route": "defer", "action": "checkpoint AI task and run independent local jobs"}
-            result = {"route": category, "model": a.model or "choose least-cost qualified available family",
-                      "effort": "Low" if category == "light" else ("High" if a.complex else "Medium"), "reserved": a.reserve}
-            if a.catalog:
-                from provider import request
-                models = request("model/list")
-                choice = next((m for m in models if (m["model"] == a.model if a.model else m["isDefault"])), None)
-                if choice is None:
-                    raise ValueError("requested or default model absent from visible catalog")
-                levels = [option["reasoningEffort"] for option in choice["supportedReasoningEfforts"]]
-                effort = result["effort"].lower()
+            return a.mode != "CONTINUITY" and not exhausted and used < budget["ai_calls"]
+
+        deferred = {"route": "defer", "action": "checkpoint AI task and run independent local jobs"}
+        if not allowed():
+            return deferred
+        result = {"route": category, "model": a.model or "choose least-cost qualified available family",
+                  "effort": "Low" if category == "light" else ("High" if a.complex else "Medium"), "reserved": a.reserve}
+        if a.catalog:
+            from provider import request
+            models = request("model/list")
+            choices = [m for m in models if (m.get("model") == a.model if a.model else m.get("isDefault") is True)]
+            if not choices:
+                raise ValueError("requested or default model absent from visible catalog")
+            if len(choices) != 1:
+                raise ValueError("requested or default model ambiguous in visible catalog")
+            choice = choices[0]
+            if not isinstance(choice.get("model"), str) or not choice["model"].strip():
+                raise ValueError("invalid catalog model name")
+            options = choice.get("supportedReasoningEfforts")
+            if not isinstance(options, list) or any(not isinstance(o, dict) or
+                    not isinstance(o.get("reasoningEffort"), str) for o in options):
+                raise ValueError("invalid catalog reasoning controls")
+            levels = [o["reasoningEffort"] for o in options]
+            effort = result["effort"].lower()
+            if effort not in levels:
+                order = ["none", "minimal", "low", "medium", "high", "xhigh"]
+                sufficient = [level for level in order[order.index(effort):] if level in levels]
+                effort = sufficient[0] if sufficient else choice["defaultReasoningEffort"]
                 if effort not in levels:
-                    order = ["none", "minimal", "low", "medium", "high", "xhigh"]
-                    sufficient = [level for level in order[order.index(effort):] if level in levels]
-                    effort = sufficient[0] if sufficient else choice["defaultReasoningEffort"]
-                    if effort not in levels:
-                        raise ValueError("catalog reports no usable reasoning control")
-                result.update(model=choice["model"], effort=effort)
-            if a.reserve:
+                    raise ValueError("catalog reports no usable reasoning control")
+            result.update(model=choice["model"], effort=effort)
+        if a.reserve:
+            with st.db:
+                st.db.execute("BEGIN IMMEDIATE")
+                if not allowed():
+                    return deferred
                 st.event("reservation", result)
-            return result
+        elif not allowed():
+            return deferred
+        return result
 
 
 if __name__ == "__main__":

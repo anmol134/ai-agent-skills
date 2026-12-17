@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from store import PACKAGE, digest, filehash, inside, packed
+from supervise import CAPTURE_FAILURE_EXIT, LOG_LIMIT_EXIT
 
 
 def graph(specs):
@@ -146,8 +147,14 @@ def summarize(log):
                 expand="log-range JOB OFFSET", raw_bytes=log.stat().st_size)
 
 
+def capture_review_required(row):
+    return row["status"] == "failed" and json.loads(row["result"] or "{}").get("capture_review_required") is True
+
+
 def execute(st, s, deps, row):
     name = s["id"]
+    if capture_review_required(row):
+        return None  # explicitly reset with retry after reviewing the prior run
     env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG") if k in os.environ}
     exe = executable(s["argv"][0])
     if os.name == "nt":
@@ -216,8 +223,15 @@ def execute(st, s, deps, row):
             return outputs
         except (ValueError, OSError) as exc:
             result = summarize(log) if log.exists() else {}
-            save(st, name, "failed", attempts, key, dict(result, error=str(exc), exit_status=code,
-                 action="inspect full log and declared inputs"))
+            capture_stopped = code in (LOG_LIMIT_EXIT, CAPTURE_FAILURE_EXIT)
+            failure = dict(result, error=str(exc), exit_status=code,
+                           action="inspect full log and declared inputs")
+            if capture_stopped:
+                failure.update(capture_review_required=True,
+                               action="log capture stopped; inspect output and explicitly retry if appropriate")
+            save(st, name, "failed", attempts, key, failure)
+            if capture_stopped:
+                return None
     return None
 
 
@@ -258,6 +272,10 @@ def run(st, trusted=()):
         for name in graph(specs):
             s = specs[name]
             row = rows[name]
+            # Preserve the prior capture failure (and its diagnostics) even when
+            # this invocation has no trust grant or a dependency is unavailable.
+            if capture_review_required(row):
+                continue
             deps = {d: finished[d] for d in s.get("deps", []) if d in finished}
             if len(deps) != len(s.get("deps", [])):
                 save(st, name, "blocked", row["attempts"], row["key"], {"action": "resolve prerequisite"})

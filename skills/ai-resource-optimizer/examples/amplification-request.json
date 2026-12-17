@@ -1,0 +1,1 @@
+{"token_budget":1000,"initial_overhead_tokens":50,"max_attempts":2,"risk":"normal","allow_advanced":false,"checks":[{"kind":"arithmetic","operation":"add","operands":["0.1","0.2"]}],"history":[{"model_tier":"basic","gross_tokens":200,"candidate":"0.4"}],"next_call_upper_bound":{"basic":200}}

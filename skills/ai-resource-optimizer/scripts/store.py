@@ -54,6 +54,68 @@ FIELDS = {
 }
 
 
+CHECKPOINT_MAX_BYTES = 2 * 1024 * 1024
+CHECKPOINT_RECOVERY_LIMIT = 128
+
+
+def checkpoint_json(text):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate checkpoint key")
+            result[key] = value
+        return result
+
+    def invalid(_):
+        raise ValueError("invalid checkpoint number")
+
+    try:
+        return json.loads(text, object_pairs_hook=unique, parse_constant=invalid)
+    except (RecursionError, UnicodeError) as error:
+        raise ValueError("invalid checkpoint JSON") from error
+
+
+def checkpoint_shape(patch):
+    if type(patch) is not dict or any(k not in FIELDS or type(v) is not type(FIELDS[k])
+                                     for k, v in patch.items()):
+        raise ValueError("invalid checkpoint field or type")
+    count = text_bytes = 0
+    stack = [(patch, 0)]
+    while stack:
+        value, depth = stack.pop()
+        count += 1
+        if depth > 24 or count > 20000:
+            raise ValueError("checkpoint structure exceeds limit")
+        kind = type(value)
+        if kind is dict:
+            if len(value) > 4096 or any(type(k) is not str or len(k) > 512 for k in value):
+                raise ValueError("invalid checkpoint map")
+            text_bytes += sum(len(k.encode()) for k in value)
+            stack.extend((v, depth + 1) for v in value.values())
+        elif kind is list:
+            if len(value) > 4096:
+                raise ValueError("checkpoint list exceeds limit")
+            stack.extend((v, depth + 1) for v in value)
+        elif kind is str:
+            if len(value) > 65536:
+                raise ValueError("checkpoint string exceeds limit")
+            text_bytes += len(value.encode())
+        elif kind is int:
+            if value.bit_length() > 256:
+                raise ValueError("checkpoint integer exceeds limit")
+        elif kind not in (float, bool) and value is not None:
+            raise ValueError("invalid checkpoint value")
+        if text_bytes > CHECKPOINT_MAX_BYTES:
+            raise ValueError("checkpoint exceeds byte limit")
+    for lesson in patch.get("lessons", []):
+        fields = {"signature", "root_cause", "environment", "correction",
+                  "conditions", "preflight", "verification"}
+        if (type(lesson) is not dict or set(lesson) != fields
+                or not all(type(v) is str and v.strip() for v in lesson.values())):
+            raise ValueError("lessons require a verified correction and applicability record")
+
+
 class Store:
     def __init__(self, project, state):
         adapters = json.loads(Path(os.environ.get("AROCE_PROJECTS", PACKAGE / "adapters/projects.json")).expanduser().read_text(encoding="utf-8-sig"))
@@ -77,34 +139,67 @@ class Store:
         """)
 
     def memory(self):
-        for row in self.db.execute("SELECT * FROM memory ORDER BY id DESC"):
-            if digest(row["body"].encode()) == row["sha"]:
-                return json.loads(row["body"]), row["id"]
-        if self.db.execute("SELECT count(*) FROM memory").fetchone()[0]:
-            raise ValueError("no valid memory revision")
+        rows = self.db.execute(
+            """SELECT id, CASE WHEN length(CAST(body AS BLOB)) <= ? THEN body END AS body, sha
+               FROM memory ORDER BY id DESC LIMIT ?""",
+            (CHECKPOINT_MAX_BYTES, CHECKPOINT_RECOVERY_LIMIT),
+        )
+        saw_revision = False
+        for row in rows:
+            saw_revision = True
+            raw = row["body"]
+            if not isinstance(raw, str) or digest(raw.encode()) != row["sha"]:
+                continue
+            try:
+                data = checkpoint_json(raw)
+                checkpoint_shape(data)
+                # Validate UTF-8 serializability, nonfinite values and legacy omissions.
+                packed(data).encode("utf-8", "strict")
+                return dict(FIELDS, **data), row["id"]
+            except (ValueError, TypeError, UnicodeError, RecursionError):
+                continue
+        if saw_revision:
+            raise ValueError("no valid memory revision in recent recovery window")
         return FIELDS.copy(), 0
 
-    def checkpoint(self, patch, receipt=False):
+    def checkpoint(self, patch, receipt=False, *, expected_revision=None, evidence_only=False):
+        checkpoint_shape(patch)
+        if expected_revision is not None and (type(expected_revision) is not int or expected_revision < 0):
+            raise ValueError("invalid expected revision")
+        if evidence_only and (set(patch) != {"evidence"} or not all(type(v) is str for v in patch["evidence"])):
+            raise ValueError("untrusted import accepts only evidence strings")
+        if len(packed(patch).encode()) > CHECKPOINT_MAX_BYTES:
+            raise ValueError("checkpoint exceeds byte limit")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             body, revision = self.memory()
-            for k, v in patch.items():
-                if k not in FIELDS or type(v) is not type(FIELDS[k]):
-                    raise ValueError(f"invalid checkpoint field {k}")
-            for lesson in patch.get("lessons", []):
-                fields = {"signature", "root_cause", "environment", "correction",
-                          "conditions", "preflight", "verification"}
-                if (not isinstance(lesson, dict) or set(lesson) != fields
-                        or not all(isinstance(v, str) and v.strip() for v in lesson.values())):
-                    raise ValueError("lessons require a verified correction and applicability record")
+            if expected_revision is not None and revision != expected_revision:
+                raise ValueError("checkpoint revision conflict; reread current state")
+            if evidence_only:
+                evidence = list(body["evidence"])
+                known = {v for v in evidence if isinstance(v, str)}
+                for value in patch["evidence"]:
+                    if value not in known:
+                        evidence.append(value)
+                        known.add(value)
+                patch = {"evidence": evidence}
             if revision and all(packed(body.get(k)) == packed(v) for k, v in patch.items()):
                 return {"revision": revision} if receipt else body
             body.update(patch)
+            checkpoint_shape(body)
             raw = packed(body)
+            if len(raw.encode()) > CHECKPOINT_MAX_BYTES:
+                raise ValueError("checkpoint exceeds byte limit")
             row = self.db.execute("INSERT INTO memory(body,sha) VALUES(?,?)", (raw, digest(raw.encode())))
         return {"revision": row.lastrowid} if receipt else body
 
-    def handoff(self, query, budget, environment=None, *, selective=False):
+    def handoff(self, query, budget, environment=None, *, selective=False, focused=False,
+                evidence_id=None):
+        # This is an explicit caller-selected evidence filter, never inferred from task text.
+        if evidence_id is not None and (type(evidence_id) is not str
+                or not re.fullmatch(r"\w{1,96}", evidence_id)):
+            raise ValueError("evidence-id must be one identifier (letters, digits or underscore)")
+        anchor = evidence_id.casefold() if evidence_id is not None else None
         body, revision = self.memory()
         active = {k: body[k] for k in ("requirements", "constraints", "blockers",
                                       "objective", "milestone", "resume") if body.get(k)}
@@ -114,7 +209,7 @@ class Store:
         if available < 0:
             raise ValueError("active memory exceeds context budget; use resume or raise context_bytes")
         terms = set(re.findall(r"\w+", query.casefold()))
-        if not terms:
+        if not terms and anchor is None:
             return result
 
         matches = []
@@ -136,10 +231,15 @@ class Store:
                 words = set(re.findall(r"\w+", text.casefold()))
                 if field == "lessons" and not words.issubset(terms):
                     continue
-                hits = terms.intersection(words)
+                if anchor is not None and field == "evidence":
+                    if anchor not in words:
+                        continue
+                    hits = {anchor}  # exact matches keep their stored order
+                else:
+                    hits = terms.intersection(words)
                 if hits:
                     matches.append((hits, [field, value]))
-                    if selective and field == "evidence":
+                    if (selective or focused) and field == "evidence":
                         frequency.update(hits)
         # A generic word in most matching evidence should not fill the packet
         # when the task also names a distinguishing identifier.
@@ -153,7 +253,9 @@ class Store:
             budget - available - len(os.linesep))
         if available < 0:
             raise ValueError("active memory exceeds context budget; use resume or raise context_bytes")
-        for _, _, entry in sorted(ranked, key=lambda item: (-item[0], -item[1])):
+        for conf, _, entry in sorted(ranked, key=lambda item: (-item[0], -item[1])):
+            if focused and conf == 0:
+                continue  # Only drop generic evidence when a rarer query term is observed.
             cost = len(json.dumps(entry, ensure_ascii=False).encode())
             if result["recall"]:
                 cost += 2  # comma and space between array entries

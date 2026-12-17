@@ -1,3 +1,7 @@
+# AROCE v0.3.0-rc.3 (RD017)
+
+This is a pre-release. See [release notes](RELEASE_NOTES.md) for scope, verification and limitations.
+
 # AI Agent Skills
 
 Repeatedly reading whole project files and rerunning finished jobs consumes context and local compute. The first skill, **ai-resource-optimizer** (AROCE), gives an agent a local queue, validated artifacts and a durable handoff so it can resume work from evidence it already collected.

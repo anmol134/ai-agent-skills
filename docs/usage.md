@@ -40,3 +40,28 @@ Optional `prepare --context-left N TASK` accepts an observed remaining-token cou
 Use `checkpoint FILE --receipt` when the caller already has its inputs and only needs the committed revision. The default response still contains the full checkpoint. Pass `--state` explicitly when resuming from an alternate state directory in an agent sandbox.
 
 When ranked search misses a partial identifier in a small set of known files, retry the same query with `search --plain`. This uses the existing bounded source selection.
+
+RD017 experimental: Optional Codex App Server inspection has bounded JSONL exchanges and catalog paging. Invalid, ambiguous, incomplete, or over-limit responses stop inspection without reserving an AI call. For limits and validation scope, see [RD017 notes](../RD017_EXPERIMENTAL.md).
+
+### RD018 candidate: opt-in routing for file search
+
+`aroce search cobalt guide.md --auto` uses a built-in direct keyword lookup
+when there is one explicit UTF-8 file no larger than 8 KiB and one ASCII
+alphanumeric term of 4–64 characters. It matches whole tokens, folds case,
+and ranks matching eight-line passages by occurrence count and source order.
+This path does not build a search index. Larger files, multiword queries, and
+multi-file searches use the existing ranked backend (or its SQLite plain
+fallback). A keyword miss does not broaden the file scope or change matching
+rules. Use the existing ranked search or `--plain` explicitly if needed.
+
+Automatic selection is opt-in; no change to default search, memory recall,
+or provider routing. Both backends share result paging, byte budgets,
+source digests, duplicate receipts, and the untrusted-data marker.
+
+### Resuming an evidence search after a byte-budget stop
+
+If a page ends with `required_bytes`, that entry has not returned any text.
+`next_offset` points to that same unread match, not the following match.
+Retry with a larger context budget, or retrieve that explicitly named verified
+passage with `read PATH START END --full`. Do not loop using an unchanged
+budget when the cursor does not advance.
