@@ -65,3 +65,44 @@ If a page ends with `required_bytes`, that entry has not returned any text.
 Retry with a larger context budget, or retrieve that explicitly named verified
 passage with `read PATH START END --full`. Do not loop using an unchanged
 budget when the cursor does not advance.
+
+### Read exact fields from an existing JSON report
+
+`aroce -p PROJECT --mode ECO inspect-json ci/result.json /status /tests/0/name`
+returns only the explicitly requested scalar fields, a source digest, and an
+untrusted-data label. It does not create a search index or modify project state.
+It accepts a project-relative regular UTF-8 JSON file up to 1 MiB and at most
+16 distinct JSON pointers. Use `~1` for a slash and `~0` for a tilde within
+a key. Missing fields, duplicate object keys, oversized values, and non-scalar
+selections fail instead of returning an incomplete result. Use existing
+`search` when the schema or relevant fields are not known.
+
+### Python symbol map and exact source spans
+
+Use these optional stateless projection commands on one explicitly selected UTF-8 Python
+file, instead of ranked retrieval when the requested exact symbol is known:
+
+```sh
+python3 -B skills/ai-resource-optimizer/scripts/aroce.py -p . --mode ECO inspect-python src/my_module.py MyClass.method
+python3 -B skills/ai-resource-optimizer/scripts/aroce.py -p . --mode ECO inspect-python src/my_module.py --outline --limit 12
+# Continue the bounded map with its next_offset value.
+python3 -B skills/ai-resource-optimizer/scripts/aroce.py -p . --mode ECO inspect-python src/my_module.py --outline --offset 12 --limit 12
+```
+
+Static standard-library AST analysis returns a UTF-8 source SHA-256, exact qualified
+names, kind and 1-based inclusive physical line spans. Exact selection returns
+the original decoded lines (including original CR/LF endings and decorators;
+the optional UTF-8 BOM is an encoding marker, not returned text). The outline
+returns metadata only. Code is never imported or executed. Conditional
+definitions may appear in the map; duplicated names or ancestors fail closed
+on exact selection instead of choosing one. This does not infer runtime
+bindings, dynamic definitions, inheritance, aliases, imports, external
+dependencies or semantics. Select up to 16 distinct explicit qualified names;
+use a bounded outline page of 1–64 items. Inputs are capped at 1 MiB, 80,000 AST
+nodes and 1,024 definitions. Entire serialized response including newline must
+fit the selected context byte budget; a symbol is never truncated. For unknown,
+ambiguous, unsupported or oversized sources, use ordinary scoped `search` or
+explicit verified `read PATH START END --full`. For syntax or encoding failures,
+raw read may also fail; use the appropriate trusted source viewer. No state or
+index writes are required. Existing `search --auto`, ranked search, handoff,
+read and workflow defaults remain unchanged.
