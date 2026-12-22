@@ -20,7 +20,7 @@ class RecordBoundary(unittest.TestCase):
                 f.write_text(contents)
                 with self.subTest(), self.assertRaises(ValueError):
                     read_json(f)
-            f.write_text('{"text":"नमस्ते"}')
+            f.write_text('{"text":"नमस्ते"}', encoding='utf-8')
             self.assertEqual(read_json(f), {'text':'नमस्ते'})
 
     def test_bound_cycle_and_large_values(self):
