@@ -21,6 +21,8 @@ All native checks use identical implementation bytes; two test-only fixture writ
 
 The 18 selected exact-retrieval tasks were independently measured with a local tokenizer: 4,762 visible input tokens, 18/18 complete, versus 6,699 for the tested Context Mode exact-code workflow (28.91% fewer) and 37,038 for full source (87.14% fewer). The comparison includes question + invocation/extraction-code arguments + output, not system prompts, full chat history or billed usage. Context Mode returned fewer output-only tokens. See [methodology, raw aggregates, limitations and competitor versions](docs/v0.4.0-benchmarks.md). No paid model calls occurred.
 
+Public Windows runners with CPython 3.11/3.12 subsequently exposed a test-only locale assumption: the Hindi JSON test fixture used the system default encoding (CP1252). Both jobs completed 449 tests and errored before exercising the actual UTF-8 JSON reader on that fixture. The fixture now explicitly writes UTF-8, as required by the unchanged reader; no product runtime changed. Hosted follow-up results are recorded on the GitHub release and Actions run.
+
 ## Install and rollback
 See [installation and rollback](docs/installation.md), [usage](docs/usage.md), and [security policy](SECURITY.md). Verify the distribution manifest before registering. Keep the old checkout and original state backup; trial the new version against a copy. Extracted archives have no Git history, so the pinned historical Git comparison test is expected to skip; repository CI with full history performs it.
 
