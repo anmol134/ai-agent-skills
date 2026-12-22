@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.0 (2026-12-22)
+
+- Add deterministic, explicit, stateless JSON scalar projection and qualified Python symbol outline/exact source retrieval with source hashes and bounded output.
+- Preserve keyword and ranked search defaults, existing local job execution, and prior schema compatibility.
+- Preserve original CR/LF/CRLF physical line endings; no imports or execution.
+- Incorporate installer race recovery and the scoped passage-receipt lookup index.
+- Document offline tokenizer comparison, platform results and limitations.
+
+
 ## v0.3.0-rc.1
 
 - Added conservative task preparation, scoped failure recall and live model catalog advice. Incorporates the internally tested v0.2.2 memory engine.
