@@ -43,6 +43,15 @@ def parser():
     backend.add_argument("--plain", action="store_true", help="use the portable search backend")
     backend.add_argument("--auto", action="store_true",
                          help="use exact keyword lookup for one simple term in one small file; rank other searches")
+    project_json = sub.add_parser("inspect-json", help="project explicit scalar fields from a scoped JSON file")
+    project_json.add_argument("path")
+    project_json.add_argument("pointers", nargs="+", metavar="POINTER")
+    py_projection = sub.add_parser("inspect-python", help="return explicit Python symbol spans or a bounded symbol outline")
+    py_projection.add_argument("path")
+    py_projection.add_argument("symbols", nargs="*")
+    py_projection.add_argument("--outline", action="store_true", help="list exact qualified names and line boundaries")
+    py_projection.add_argument("--offset", type=int, default=0)
+    py_projection.add_argument("--limit", type=int, default=24)
     handoff = sub.add_parser("handoff", help="compact active memory plus optional matching records")
     handoff.add_argument("query", nargs="?", default="")
     handoff.add_argument("--evidence-id", help="strictly filter evidence by one known identifier")
@@ -172,6 +181,14 @@ def main(a):
         raise ValueError("budgets must be nonnegative integers")
     if a.cmd == "prepare":
         return prepare(a, budget["context_bytes"])
+    if a.cmd == "inspect-json":
+        from json_projection import inspect_json
+        return inspect_json(Path(a.project).expanduser().resolve(strict=True), a.path, a.pointers,
+                            budget["context_bytes"])
+    if a.cmd == "inspect-python":
+        from python_projection import inspect_python
+        return inspect_python(Path(a.project).expanduser().resolve(strict=True), a.path, a.symbols,
+                              budget["context_bytes"], outline=a.outline, offset=a.offset, limit=a.limit)
     st = Store(a.project, a.state)
     try:
         return project_command(a, st, budget)
@@ -408,7 +425,7 @@ if __name__ == "__main__":
     try:
         args = parser().parse_args()
         output = main(args)
-        print(json.dumps(output, indent=None if args.cmd in ("handoff", "prepare") else 2, ensure_ascii=False))
+        print(json.dumps(output, indent=None if args.cmd in ("handoff", "prepare", "inspect-json", "inspect-python") else 2, ensure_ascii=False))
         if args.cmd == "run" and any(j["status"] == "failed" for j in output):
             sys.exit(1)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as exc:

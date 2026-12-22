@@ -144,11 +144,22 @@ def passages(st, names, query, budget, fallback=False, full=False, offset=0, *, 
         return render_passages(db, verified_rows(), budget, full, offset, engine, updated, missing)
 
 
+# Keep the serialized path, a digest prefix and the receipt tail in the index.
+# Exact body comparison is still required; no collision can hide a new passage.
+# Built-in SQL only, so older supported versions can still write the ledger.
+PASSAGE_RECEIPT_KEY = """substr(body,1,instr(body,'", "')+14)||substr(body,-16)"""
+PASSAGE_RECEIPT_LOOKUP = (
+    "SELECT 1 FROM events WHERE kind='passage' AND body=?1 AND "
+    f"({PASSAGE_RECEIPT_KEY})=({PASSAGE_RECEIPT_KEY.replace('body', '?1')}) LIMIT 1"
+)
+
+
 def render_passages(db, rows, budget, full, offset, engine, updated, missing):
     """Shared paging, size, provenance and duplicate behavior across backends."""
     results = []
     used = 0
     more = False
+    receipts_ready = False
     for position, (name, line, actual, sha, lines) in enumerate(rows):
         if len(results) >= 12:
             more = True
@@ -162,7 +173,14 @@ def render_passages(db, rows, budget, full, offset, engine, updated, missing):
                     entry["section_line"] = number
                     break
         receipt = json.dumps([name, sha, line, size])
-        seen = db.execute("SELECT 1 FROM events WHERE kind='passage' AND body=? LIMIT 1",(receipt,)).fetchone()
+        if not receipts_ready:
+            # Build only for a non-empty search, inside its existing write transaction.
+            # Drop only the old private index; SQLite can reuse its freed pages.
+            db.execute("DROP INDEX IF EXISTS aroce_passage_receipt_v1")
+            db.execute("CREATE INDEX IF NOT EXISTS aroce_passage_receipt_v2 "
+                       f"ON events({PASSAGE_RECEIPT_KEY}) WHERE kind='passage'")
+            receipts_ready = True
+        seen = db.execute(PASSAGE_RECEIPT_LOOKUP, (receipt,)).fetchone()
         if seen and not full:
             results.append(dict(entry, duplicate=True))
             continue
