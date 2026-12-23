@@ -1,0 +1,79 @@
+name: Local trial feedback
+description: Share a non-sensitive result or usability suggestion from the local AROCE trial.
+title: "[Trial feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying AROCE. **This is a public issue form.** Nothing from your local trial is uploaded automatically, and reporting is entirely optional.
+
+        Please use a minimal synthetic example or a redacted error message. Do not upload project state, databases, backups, raw logs, private source files, screenshots containing personal information, account details, or credentials. Keep any full report on your own device.
+
+        If this is a potential vulnerability, do not file a public issue. Follow the private reporting instructions in [SECURITY.md](https://github.com/anmol134/ai-agent-skills/blob/main/SECURITY.md).
+  - type: dropdown
+    id: trial-outcome
+    attributes:
+      label: Trial outcome
+      options:
+        - Completed the local trial
+        - Got stuck or stopped
+        - Documentation or feature suggestion
+        - Have not tried it yet
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AROCE version
+      description: Release version only, if known.
+      placeholder: "v0.4.0"
+    validations:
+      required: false
+  - type: input
+    id: environment
+    attributes:
+      label: Platform and Python version
+      description: Use generic versions only; do not include your computer name, account name, or local path.
+      placeholder: "macOS arm64 / CPython 3.12"
+    validations:
+      required: false
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Step or feature
+      options:
+        - Download or checksum
+        - Disposable registration
+        - Local job or cache reuse
+        - JSON or Python projection
+        - Checkpoint or backup recovery
+        - Uninstall or rollback
+        - Documentation
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: observation
+    attributes:
+      label: What happened?
+      description: Briefly describe what worked, what was confusing, or what should change. Use synthetic examples only.
+      placeholder: "I expected the next step to be ... The example instead showed ..."
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal redacted reproduction or expected result
+      description: Optional. Provide only a short synthetic command or a redacted excerpt of an error. Leave private details on your device.
+      placeholder: "Step 3 with the sample project; expected cached status; observed ..."
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: public-acknowledgement
+    attributes:
+      label: Public reporting acknowledgement
+      options:
+        - label: I understand this issue is public and have removed sensitive or identifying details. I am not reporting a vulnerability here.
+          required: true
