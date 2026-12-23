@@ -4,6 +4,12 @@ Local-first, bounded context retrieval and recoverable execution. See [release n
 
 Repeatedly reading whole project files and rerunning finished jobs consumes context and local compute. The first skill, **ai-resource-optimizer** (AROCE), gives an agent a local queue, validated artifacts and a durable handoff so it can resume work from evidence it already collected.
 
+## Try it locally / Share feedback
+
+Start with the [disposable local trial](docs/try-aroce-v040.md) on macOS or Linux using CPython 3.11 or 3.12. It takes about two minutes once Python and the verified release ZIP are available, uses synthetic files, and requires no model account or API key.
+
+If the trial helps or a step is unclear, [share optional feedback](https://github.com/anmol134/ai-agent-skills/issues/new/choose) using a synthetic or redacted example. Keep private state, logs and credentials on your device; report potential vulnerabilities via [SECURITY.md](SECURITY.md).
+
 ## Installation
 
 Use CPython 3.11 or 3.12. On macOS or Linux run the following from this checkout. On Windows use `python scripts/install.py` or the [PowerShell instructions](docs/installation.md).
