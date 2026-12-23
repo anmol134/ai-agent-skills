@@ -1,0 +1,101 @@
+[
+  {
+    "task": "m01",
+    "arm": "A",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "m01",
+    "arm": "A+",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "m01",
+    "arm": "B",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "j01",
+    "arm": "A",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "j01",
+    "arm": "A+",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "j01",
+    "arm": "B",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "e02",
+    "arm": "A",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "e02",
+    "arm": "A+",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  },
+  {
+    "task": "e02",
+    "arm": "B",
+    "model": "example-provider/example-model",
+    "expected_route": "example-provider/example-model",
+    "variant": "default",
+    "environment": "example-isolated-lab",
+    "cache_regime": "off",
+    "run": 1,
+    "runtime_advanced": false
+  }
+]

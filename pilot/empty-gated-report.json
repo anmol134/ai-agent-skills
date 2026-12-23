@@ -1,0 +1,136 @@
+{
+  "status": "schedule_not_clean",
+  "planned_trials": 9,
+  "observed_trials": 0,
+  "missing_trials": [
+    [
+      "m01",
+      1,
+      "A",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "m01",
+      1,
+      "A+",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "m01",
+      1,
+      "B",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "j01",
+      1,
+      "A",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "j01",
+      1,
+      "A+",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "j01",
+      1,
+      "B",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "e02",
+      1,
+      "A",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "e02",
+      1,
+      "A+",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "e02",
+      1,
+      "B",
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ]
+  ],
+  "excluded_blocks": [
+    [
+      "m01",
+      1,
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "j01",
+      1,
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ],
+    [
+      "e02",
+      1,
+      "example-provider/example-model",
+      "default",
+      "example-isolated-lab",
+      "off",
+      false
+    ]
+  ],
+  "audit": [],
+  "all_observed_descriptive": {
+    "groups": [],
+    "status": "descriptive_pilot_only",
+    "note": "Public smoke tasks, not sealed held-out efficacy evidence. Caller-supplied usage, no independent authentication. Failed attempts count; missing measurements remain null. Do not compare unmatched trials."
+  },
+  "clean_matched_descriptive": null,
+  "release_efficacy_established": false,
+  "allowance_savings": null,
+  "note": "Clean subset is diagnostic only; incomplete/contaminated schedules cannot support efficacy claims. Caller evidence not authenticated."
+}

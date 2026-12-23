@@ -1,0 +1,115 @@
+{
+  "m01": [
+    {
+      "kind": "arithmetic",
+      "operation": "add",
+      "operands": [
+        "0.175",
+        "13/24"
+      ]
+    }
+  ],
+  "m02": [
+    {
+      "kind": "arithmetic",
+      "operation": "divide",
+      "operands": [
+        "17/35",
+        "51/70"
+      ]
+    }
+  ],
+  "m03": [
+    {
+      "kind": "arithmetic",
+      "operation": "multiply",
+      "operands": [
+        "1234567/890123",
+        "890123/7654321"
+      ]
+    }
+  ],
+  "m04": [
+    {
+      "kind": "arithmetic",
+      "operation": "subtract",
+      "operands": [
+        "5/11",
+        "0.0375"
+      ]
+    }
+  ],
+  "j01": [
+    {
+      "kind": "exact",
+      "expected": {
+        "id": "0042",
+        "active": false,
+        "count": 0
+      }
+    }
+  ],
+  "j02": [
+    {
+      "kind": "exact",
+      "expected": [
+        "007",
+        "12",
+        "012",
+        "7"
+      ]
+    }
+  ],
+  "j03": [
+    {
+      "kind": "exact",
+      "expected": [
+        "D",
+        "B"
+      ]
+    }
+  ],
+  "j04": [
+    {
+      "kind": "exact",
+      "expected": {
+        "amount": "12.00",
+        "approved": true,
+        "note": null
+      }
+    }
+  ],
+  "e01": [
+    {
+      "kind": "exact",
+      "expected": {
+        "date": "2026-10-04",
+        "reference": "00018"
+      }
+    }
+  ],
+  "e02": [
+    {
+      "kind": "exact",
+      "expected": 17
+    }
+  ],
+  "e03": [
+    {
+      "kind": "exact",
+      "expected": [
+        "alpha",
+        "gamma"
+      ]
+    }
+  ],
+  "e04": [
+    {
+      "kind": "exact",
+      "expected": {
+        "source_total": 120,
+        "verified_total": 101
+      }
+    }
+  ]
+}

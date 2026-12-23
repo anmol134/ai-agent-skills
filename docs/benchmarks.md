@@ -1,3 +1,7 @@
+# Historical benchmark notes
+
+For the v0.4.0 offline exact-retrieval comparisons with Context Mode, RTK and LeanCTX, see [current benchmarks](v0.4.0-benchmarks.md). The following earlier measurements are historical and not equivalent to provider-billed token savings.
+
 # Benchmark methodology
 
 In the original five-project evidence-retrieval benchmark, the consumer requested the first line and source path of 16 handoff files twice and retained its first answers. The baseline returned whole files on both requests. AROCE indexed each source, returned a bounded first extract and returned a duplicate reference on the repeat. Evidence digests matched in all five projects.

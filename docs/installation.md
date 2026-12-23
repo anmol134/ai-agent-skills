@@ -22,6 +22,10 @@ Use `-SkillsDir "C:\My Skills"` on both launcher calls or `--skills-dir` on both
 
 Stop the worker. Using the old checkout on its original host, run `python3 skills/ai-resource-optimizer/scripts/aroce.py -p PROJECT backup NEW_DIRECTORY`. Use an unused directory outside live state. Run the candidate with `--state NEW_DIRECTORY -p PROJECT resume` before registering it. Verify the milestone and artifacts. Unregister the old checkout, register the candidate in the same catalog and use the trial state explicitly. To roll back, reverse the registrations and point the old CLI back at the original state. Preserve later trial work separately. Windows users starting with this candidate should create fresh local state. Project identity and job metadata include machine-specific paths.
 
+## Upgrading from v0.3.0 to v0.4.0
+
+Stop workers, keep the original checkout and backup the project state using the old CLI before migration. Test the new CLI against the backup. The optional JSON/Python projections are stateless; the scoped receipt index is created on eligible non-empty search and does not rewrite old receipts. Use the original checkout and original preserved state to roll back.
+
 ## Moving from v0.1.0 to v0.2.0
 
 Keep both checkouts and stop project workers. Set the three paths below to your project, old checkout and extracted release. Choose a new backup directory outside the existing state store.

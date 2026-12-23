@@ -12,30 +12,48 @@ SKILL = Path(__file__).resolve().parents[1] / "skills/ai-resource-optimizer"
 def registration(remove=False, root=None):
     root = (root or Path.home() / ".agents/skills").expanduser().resolve()
     link = root / SKILL.name
-    try:
-        info = link.lstat()
-    except FileNotFoundError:
-        info = None
-    junction = getattr(info, "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT if os.name == "nt" else False
-    if (link.is_symlink() or junction) and link.exists() and link.samefile(SKILL):
+    def owner():
+        try:
+            info = link.lstat()
+        except FileNotFoundError:
+            return None, False
+        junction = (os.name == "nt" and
+                    getattr(info, "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT)
+        try:
+            ours = (stat.S_ISLNK(info.st_mode) or junction) and link.samefile(SKILL)
+        except FileNotFoundError:
+            ours = False
+        return bool(ours), junction
+
+    ours, junction = owner()
+    if ours:
         if remove:
             if junction:
                 link.rmdir()
             else:
                 link.unlink()
-    elif info is not None:
+    elif ours is False:
         raise ValueError(f"Existing installation has a different owner: {link}")
     elif not remove:
         root.mkdir(parents=True, exist_ok=True)
-        if os.name == "nt":
-            import _winapi
-            # Rename inside one volume; Windows rejects a competing destination.
-            with tempfile.TemporaryDirectory(dir=root) as tmp:
-                staged = Path(tmp) / SKILL.name
-                _winapi.CreateJunction(str(SKILL), str(staged.absolute()))
-                staged.rename(link)
-        else:
-            link.symlink_to(SKILL, target_is_directory=True)
+        try:
+            if os.name == "nt":
+                import _winapi
+                # Rename inside one volume; Windows rejects a competing destination.
+                with tempfile.TemporaryDirectory(dir=root) as tmp:
+                    staged = Path(tmp) / SKILL.name
+                    _winapi.CreateJunction(str(SKILL), str(staged.absolute()))
+                    staged.rename(link)
+            else:
+                link.symlink_to(SKILL, target_is_directory=True)
+        except FileExistsError:
+            # A concurrent installer from this checkout already did the work.
+            # Never remove or replace an entry from a different checkout.
+            winner, _ = owner()
+            if winner is False:
+                raise ValueError(f"Existing installation has a different owner: {link}") from None
+            if winner is None:
+                raise
     return link
 
 
