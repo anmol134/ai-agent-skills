@@ -1,12 +1,18 @@
-# v0.5.0-rc.2 (private candidate)
-
-- Optional POSIX-only compact exact-source projection companion; raw/escaped typed AX1 framing, strict source verification, portable paths, explicit stale-pin and unsupported-platform HOLD.
-- Separate local executable shorthand, no global alias installation/PATH changes; original CLI, state and defaults retained.
-- New focused unit tests and private measured offline comparison (not provider billing). Public release gates remain separate.
-
 # Changelog
 
-## v0.5.0-rc.1 (2026-12-29, private release candidate)
+## v0.5.0 (2026-12-29)
+
+- Add explicit, bounded POSIX source-pinned mechanical lookup/count/sum queries and the optional trusted-host result guard introduced during RC1.
+- Add opt-in POSIX AX1 compact exact Python/JSON projections with literal untrusted-source marking, source hash/span/typed-value retention, strict wire decoder and fresh-source verification; portable paths, explicit stale-pin refusal, and unsupported-platform HOLD.
+- Provide a local executable shorthand with no global alias or persistent PATH change. Preserve all existing CLI commands, installer, state schema, defaults and Windows core behavior.
+- Verify the exact RC2 runtime across four hosted Ubuntu/Windows and two native macOS interpreter combinations, 3,116 tests passed, 208 expected skips, zero failures. Hosted macOS jobs remained queued at the dated snapshot; the four required hosted jobs succeeded. Promotion follows normal protected-branch review and status checks.
+- Record 12-task matched offline token results: AX1 5,628 vs existing RC1 6,502, 5,845 with counted initial setup; same-format prepared Context Mode 5,772 and native helper 5,592. Scoped local evidence only, no metered provider or billing claim.
+
+### Historical development milestone: v0.5.0-rc.2 (2026-12-29)
+
+- Introduced the separate AX1 script and POSIX local executable, focused unit tests and adversarial protocol/fixture checks; no changes to the existing runtime or default skill behavior.
+
+## Historical development milestone: v0.5.0-rc.1 (2026-12-29)
 
 - Add opt-in, source-pinned mechanical lookup and aggregate CLI, with no model calls or mandatory dependencies.
 - Support exact declared inventories in bounded batches, verify all record hashes and reject incomplete or changed sources.
