@@ -1,6 +1,8 @@
-# AROCE v0.4.0 — AI Agent Skills
+# AROCE v0.5.0-rc.1 — AI Agent Skills
 
 Local-first, bounded context retrieval and recoverable execution. See [release notes](RELEASE_NOTES.md) for version-specific scope and [measured benchmarks](docs/v0.4.0-benchmarks.md).
+
+**Release candidate:** the existing stable local core is retained unchanged. New optional POSIX mechanical queries verify caller-pinned data and compute exact results without model calls. [Mechanical workflow](docs/mechanical-queries.md). The exact implementation passed 1,611 tests across Linux 3.12 and macOS 3.11/3.12 (9 expected skips), plus 63 field checks. Final Windows and hosted CI remain release gates; do not infer general provider savings.
 
 Repeatedly reading whole project files and rerunning finished jobs consumes context and local compute. The first skill, **ai-resource-optimizer** (AROCE), gives an agent a local queue, validated artifacts and a durable handoff so it can resume work from evidence it already collected.
 
@@ -57,7 +59,7 @@ The CLI maps a project to a SQLite database containing its queue, dependency gra
 
 v0.2.0 adds ranked passages and expandable command logs. In a three-file fixture, cold and repeat retrieval together returned 2,700 serialized bytes versus 17,733 with v0.1.0 (84.77% fewer). Both retrieved the three required constraints. That historical benchmark measured bytes, not tokens or provider allowance. [Benchmark details](docs/benchmarks.md) · [Migration](docs/installation.md)
 
-## v0.4.0 verification and benchmarks
+## Historical v0.4.0 verification and benchmarks
 
 Linux x86_64 (Python 3.11.18 and 3.12.16): 448/450 (two expected archive/platform skips); native Apple Silicon: 449/450 (one expected Windows-only skip); native Windows x64: 450/450, no skips (same runtime, preceding test fixture revision; final fixture refinement not rerun on Windows). All four platform/interpreter checks ran 21/21 field checks. [Release scope and limitations](RELEASE_NOTES.md). Across 18 selected exact retrieval tasks, 18/18 complete, 4,762 visible input tokens versus Context Mode exact executor 6,699 and full source 37,038. Offline tokenizer counts only; not billed provider usage. [Methods and tradeoffs](docs/v0.4.0-benchmarks.md).
 
@@ -89,4 +91,4 @@ Propose a focused change, document provenance and run the offline regression sui
 
 ## Development roadmap
 
-v0.3.0 consolidated cognitive memory, task preparation and model advice. v0.4.0 adds exact stateless source projections without changing default search or enabling model-dependent automation. Planned milestones are v0.5.0 for research and environmental intelligence, v0.8.0 for autonomous and hybrid intelligence, and v1.0.0 for the complete cognitive architecture. Internal checkpoints support development between releases. Critical security fixes can ship independently.
+v0.3.0 consolidated cognitive memory, task preparation and model advice. v0.4.0 adds exact stateless source projections without changing default search or enabling model-dependent automation. v0.5.0-rc.1 introduces explicit deterministic mechanical queries and a guarded local result API; broader research and environmental intelligence remains in development. Planned milestones include v0.8.0 for autonomous and hybrid intelligence, and v1.0.0 for the complete cognitive architecture. Internal checkpoints support development between releases. Critical security fixes can ship independently.

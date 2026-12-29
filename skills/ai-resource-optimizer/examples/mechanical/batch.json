@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "queries": [
+    [
+      {
+        "field": "kind",
+        "op": "eq",
+        "value": "review"
+      }
+    ],
+    [
+      {
+        "field": "region",
+        "op": "eq",
+        "value": "east"
+      }
+    ]
+  ]
+}

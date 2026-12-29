@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.0-rc.1 (2026-12-29, private release candidate)
+
+- Add opt-in, source-pinned mechanical lookup and aggregate CLI, with no model calls or mandatory dependencies.
+- Support exact declared inventories in bounded batches, verify all record hashes and reject incomplete or changed sources.
+- Add optional trusted-host mechanical-result obligation guard with explicit local recovery, one-shot receipts and fail-closed trace checks.
+- Preserve the v0.4.0 CLI, storage, installer, defaults and state schema unchanged; the new mechanical path requires a POSIX host, and otherwise refuses before reading.
+- Add focused regression and adversarial tests; separate actual provider evidence from offline or host-only results. No general token-saving claim.
+
 ## v0.4.0 (2026-12-22)
 
 - Add deterministic, explicit, stateless JSON scalar projection and qualified Python symbol outline/exact source retrieval with source hashes and bounded output.
