@@ -12,7 +12,7 @@
     "checkpointing"
   ],
   "license": "MIT",
-  "version": "v0.4.0",
+  "version": "v0.5.0",
   "approved_launch": {
     "brand": "AROCE",
     "repository": "anmol134/ai-agent-skills",

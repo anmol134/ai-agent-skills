@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "operation": "filter",
+  "where": [
+    {
+      "field": "region",
+      "op": "eq",
+      "value": "east"
+    }
+  ],
+  "select": [
+    "amount"
+  ],
+  "sum": "amount"
+}
