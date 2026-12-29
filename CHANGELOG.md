@@ -1,3 +1,9 @@
+# v0.5.0-rc.2 (private candidate)
+
+- Optional POSIX-only compact exact-source projection companion; raw/escaped typed AX1 framing, strict source verification, portable paths, explicit stale-pin and unsupported-platform HOLD.
+- Separate local executable shorthand, no global alias installation/PATH changes; original CLI, state and defaults retained.
+- New focused unit tests and private measured offline comparison (not provider billing). Public release gates remain separate.
+
 # Changelog
 
 ## v0.5.0-rc.1 (2026-12-29, private release candidate)

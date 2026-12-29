@@ -1,8 +1,10 @@
-# AROCE v0.5.0-rc.1 — AI Agent Skills
+# AROCE v0.5.0-rc.2 — AI Agent Skills
 
 Local-first, bounded context retrieval and recoverable execution. See [release notes](RELEASE_NOTES.md) for version-specific scope and [measured benchmarks](docs/v0.4.0-benchmarks.md).
 
-**Release candidate:** the existing stable local core is retained unchanged. New optional POSIX mechanical queries verify caller-pinned data and compute exact results without model calls. [Mechanical workflow](docs/mechanical-queries.md). The exact implementation passed 1,611 tests across Linux 3.12 and macOS 3.11/3.12 (9 expected skips), plus 63 field checks. Final Windows and hosted CI remain release gates; do not infer general provider savings.
+**Historical RC1 qualification:** the existing stable local core was retained unchanged. New optional POSIX mechanical queries verify caller-pinned data and compute exact results without model calls. [Mechanical workflow](docs/mechanical-queries.md). The exact implementation passed 1,611 tests across Linux 3.12 and macOS 3.11/3.12 (9 expected skips), plus 63 field checks. Those figures concern RC1; hosted RC2 and native platform qualification remain separate. Do not infer general provider savings.
+
+**RC2 optional experiment:** Explicit POSIX-only compact exact Python/JSON projections through `ax.py` and a local opt-in `ax` wrapper. The original CLI, installer, defaults, state and source engines are unchanged. No global alias, provider, automatically active integration, or general token-savings claim. See [compact exact projection](docs/compact-exact.md). This private candidate requires qualification on its exact file set before public publication.
 
 Repeatedly reading whole project files and rerunning finished jobs consumes context and local compute. The first skill, **ai-resource-optimizer** (AROCE), gives an agent a local queue, validated artifacts and a durable handoff so it can resume work from evidence it already collected.
 

@@ -1,3 +1,13 @@
+# AROCE v0.5.0-rc.2 — private candidate, optional AX1
+
+This candidate preserves RC1's implementation, state, existing installer, workflow, existing tests and default behavior. Adds separate POSIX-only `ax.py` / local executable `ax`, lossless compact source-framing for the existing Python AST/JSON pointer engines, strict decoder and optional fresh-source verifier. Non-POSIX refuses before source reads; full existing Windows core unchanged. No global alias setup, new dependency, provider or automatic routing. The optional command is documented in [compact-exact.md](docs/compact-exact.md).
+
+The scoped private comparison showed 12/12 exact tasks, 5,628 visible offline tokens versus RC1 6,502; 5,845 with the explicitly counted first-use framing/wrapper/PATH setup. Equal-format short Context Mode 5,772; equal-format native 5,592. No real provider, billing, generalized quality or cross-platform support claim. Exact RC2 full regression and install/field evidence belong to its private qualification package; public release requires developer review, owner approval, and actual hosted/native gates. No public RC2 release.
+
+The RC1 qualification below is historical source baseline evidence, not a claim those tests ran on every RC2 platform.
+
+---
+
 # AROCE v0.5.0-rc.1 — private release candidate
 
 This candidate preserves the v0.4.0 stable local core, state schema, installer, existing commands, and defaults. It adds an explicit, optional POSIX source-pinned mechanical query workflow and trusted-host result obligation guard. No new dependency, credential, network operation, background process or automatic provider integration.
